@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AssetRecord, AssetType, listAssets, deleteAsset, updateAsset, matchesQuery, stripMarkdown } from '../services/library';
+import { PublishDraft } from '../services/connectors/types';
+import PublishSheet from './PublishSheet';
 import { useI18n, TranslationKey } from '../i18n';
 
 type Filter = 'all' | AssetType;
@@ -28,15 +30,33 @@ const extFor = (asset: AssetRecord): string => {
   return 'jpg';
 };
 
+/** Builds a publish draft from a library asset: text becomes the caption; binary assets attach as media. */
+const draftFromAsset = (asset: AssetRecord): PublishDraft => ({
+  text: typeof asset.data === 'string' ? asset.data : asset.prompt,
+  hashtags: asset.tags ?? [],
+  platforms: ['instagram'],
+  scheduledAt: null,
+  media:
+    typeof asset.data === 'string'
+      ? null
+      : {
+          blob: asset.data,
+          mime: asset.mime,
+          name: `creativeos-${asset.type}-${asset.id.slice(0, 8)}.${extFor(asset)}`,
+        },
+  sourceAssetId: asset.id,
+});
+
 interface CardProps {
   asset: AssetRecord;
   url: string | null;
   onOpen: () => void;
   onDelete: () => void;
+  onPublish: () => void;
   t: (key: TranslationKey) => string;
 }
 
-const AssetCard: React.FC<CardProps> = ({ asset, url, onOpen, onDelete, t }) => (
+const AssetCard: React.FC<CardProps> = ({ asset, url, onOpen, onDelete, onPublish, t }) => (
   <div className="bg-gray-800/50 border border-gray-700 rounded-xl overflow-hidden flex flex-col group hover:border-gray-500 transition">
     <button onClick={onOpen} aria-label={asset.prompt || asset.type} className="aspect-square bg-gray-900 flex items-center justify-center overflow-hidden relative">
       {asset.type === 'image' && url && <img src={url} alt={asset.prompt} className="w-full h-full object-cover" />}
@@ -65,6 +85,12 @@ const AssetCard: React.FC<CardProps> = ({ asset, url, onOpen, onDelete, t }) => 
       )}
       <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition">
         <button
+          onClick={onPublish}
+          className="text-[11px] px-2 py-1 rounded border border-blue-900 text-blue-400 hover:bg-blue-900/30 transition"
+        >
+          {t('publish.action')}
+        </button>
+        <button
           onClick={onDelete}
           className="text-[11px] px-2 py-1 rounded border border-red-900 text-red-400 hover:bg-red-900/30 transition"
         >
@@ -82,6 +108,7 @@ const Library: React.FC = () => {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<AssetRecord | null>(null);
+  const [publishAsset, setPublishAsset] = useState<AssetRecord | null>(null);
   const [tagInput, setTagInput] = useState('');
   const [shareFlash, setShareFlash] = useState(false);
 
@@ -222,6 +249,7 @@ const Library: React.FC = () => {
               url={urls[asset.id] ?? null}
               onOpen={() => { setSelected(asset); setTagInput(''); }}
               onDelete={() => handleDelete(asset.id)}
+              onPublish={() => setPublishAsset(asset)}
               t={t}
             />
           ))}
@@ -269,6 +297,7 @@ const Library: React.FC = () => {
                 <p className="text-xs text-gray-500 line-clamp-1" title={selected.prompt}>{selected.prompt}</p>
                 <div className="flex gap-2 shrink-0 items-center">
                   {shareFlash && <span className="text-[11px] text-green-400">{t('library.copied')}</span>}
+                  <button onClick={() => setPublishAsset(selected)} className="text-xs px-3 py-1.5 rounded border border-blue-900 text-blue-400 hover:bg-blue-900/30 transition">{t('publish.action')}</button>
                   <button onClick={() => handleShare(selected)} className="text-xs px-3 py-1.5 rounded border border-gray-600 text-gray-300 hover:text-white transition">{t('library.share')}</button>
                   <button onClick={() => handleDownload(selected)} className="text-xs px-3 py-1.5 rounded border border-gray-600 text-gray-300 hover:text-white transition">{t('library.download')}</button>
                   <button onClick={() => handleDelete(selected.id)} className="text-xs px-3 py-1.5 rounded border border-red-900 text-red-400 hover:bg-red-900/30 transition">{t('library.delete')}</button>
@@ -277,6 +306,14 @@ const Library: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {publishAsset && (
+        <PublishSheet
+          draft={draftFromAsset(publishAsset)}
+          asset={publishAsset}
+          onClose={() => setPublishAsset(null)}
+        />
       )}
     </div>
   );

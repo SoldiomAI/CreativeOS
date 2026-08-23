@@ -127,6 +127,96 @@ export const getActiveSpeechEngineId = (): string => {
   return isDemoMode() ? 'demo' : getProviderId();
 };
 
+// ---------------------------------------------------------------------------
+// Connections (publishing) — Metricool, relay, webhooks. BYOK: everything
+// lives in this browser's localStorage; nothing is sent to CreativeOS servers
+// (there are none).
+
+const LS_MC_TOKEN = 'creativeos.metricool.token';
+const LS_MC_USERID = 'creativeos.metricool.userId';
+const LS_MC_BLOGID = 'creativeos.metricool.blogId';
+const LS_MC_BRAND = 'creativeos.metricool.brandLabel';
+const LS_RELAY = 'creativeos.relayUrl';
+const LS_WEBHOOKS = 'creativeos.webhooks';
+
+export interface WebhookTarget {
+  id: string;
+  name: string;
+  url: string;
+}
+
+const lsGet = (key: string): string => {
+  try {
+    return (localStorage.getItem(key) || '').trim();
+  } catch {
+    return '';
+  }
+};
+
+const lsSet = (key: string, value: string): void => {
+  try {
+    if (value && value.trim()) {
+      localStorage.setItem(key, value.trim());
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch { /* non-fatal */ }
+  window.dispatchEvent(new CustomEvent('creativeos:config-changed'));
+};
+
+export const getMetricoolToken = (): string => lsGet(LS_MC_TOKEN);
+export const setMetricoolToken = (v: string): void => lsSet(LS_MC_TOKEN, v);
+export const getMetricoolUserId = (): string => lsGet(LS_MC_USERID);
+export const setMetricoolUserId = (v: string): void => lsSet(LS_MC_USERID, v);
+export const getMetricoolBlogId = (): string => lsGet(LS_MC_BLOGID);
+export const setMetricoolBlogId = (v: string): void => lsSet(LS_MC_BLOGID, v);
+export const getMetricoolBrandLabel = (): string => lsGet(LS_MC_BRAND);
+export const setMetricoolBrandLabel = (v: string): void => lsSet(LS_MC_BRAND, v);
+
+/** True when Metricool has enough config to attempt a publish. */
+export const isMetricoolConfigured = (): boolean =>
+  !!(getMetricoolToken() && getMetricoolUserId() && getMetricoolBlogId());
+
+export const getRelayUrl = (): string => lsGet(LS_RELAY).replace(/\/+$/, '');
+export const setRelayUrl = (v: string): void => lsSet(LS_RELAY, v);
+
+export const getWebhooks = (): WebhookTarget[] => {
+  try {
+    const raw = localStorage.getItem(LS_WEBHOOKS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (w): w is WebhookTarget =>
+        !!w && typeof w.id === 'string' && typeof w.name === 'string' && typeof w.url === 'string'
+    );
+  } catch {
+    return [];
+  }
+};
+
+const saveWebhooks = (list: WebhookTarget[]): void => {
+  try {
+    if (list.length === 0) localStorage.removeItem(LS_WEBHOOKS);
+    else localStorage.setItem(LS_WEBHOOKS, JSON.stringify(list));
+  } catch { /* non-fatal */ }
+  window.dispatchEvent(new CustomEvent('creativeos:config-changed'));
+};
+
+export const addWebhook = (name: string, url: string): WebhookTarget => {
+  const target: WebhookTarget = {
+    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+    name: name.trim(),
+    url: url.trim(),
+  };
+  saveWebhooks([...getWebhooks(), target]);
+  return target;
+};
+
+export const removeWebhook = (id: string): void => {
+  saveWebhooks(getWebhooks().filter((w) => w.id !== id));
+};
+
 export const hasStarted = (): boolean => {
   try {
     return localStorage.getItem(LS_STARTED) === '1';

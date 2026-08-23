@@ -1,0 +1,7 @@
+name = "creativeos-metricool-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Optional: lock the relay to your CreativeOS origin.
+# [vars]
+# ALLOWED_ORIGIN = "https://soldiomai.github.io"

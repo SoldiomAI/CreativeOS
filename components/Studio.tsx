@@ -4,17 +4,14 @@ import { fileToBase64, editImage, generateImage, generateVideo, generateCreative
 import { navigateTo } from '../services/config';
 import { getActiveProviderId } from '../services/providers';
 import { saveAsset, urlToBlob, listAssets, AssetRecord } from '../services/library';
+import { PublishDraft } from '../services/connectors/types';
+import PublishSheet from './PublishSheet';
 import { useI18n } from '../i18n';
 import Spinner from './Spinner';
 import LoadingOverlay from './LoadingOverlay';
 
 interface StudioProps {
   onBack?: () => void;
-}
-
-interface PlatformStatus {
-  name: string;
-  status: 'idle' | 'uploading' | 'optimizing' | 'done';
 }
 
 const Studio: React.FC<StudioProps> = ({ onBack }) => {
@@ -40,14 +37,10 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
   const [isGeneratingSocial, setIsGeneratingSocial] = useState(false);
   const [scheduleDate, setScheduleDate] = useState(new Date().toISOString().split('T')[0]);
   const [scheduleTime, setScheduleTime] = useState('18:00');
-  
-  const [platformStatuses, setPlatformStatuses] = useState<{ [key: string]: 'idle' | 'uploading' | 'optimizing' | 'done' }>({
-    youtube: 'idle',
-    instagram: 'idle',
-    tiktok: 'idle'
-  });
-  const [isPublishing, setIsPublishing] = useState(false);
-  const [isPublished, setIsPublished] = useState(false);
+
+  // Real publishing via the Connections layer (Metricool / webhooks / share)
+  const [publishDraft, setPublishDraft] = useState<PublishDraft | null>(null);
+  const [openingPublish, setOpeningPublish] = useState(false);
 
   // Recent video history (from the asset library)
   const [recentVideos, setRecentVideos] = useState<{ record: AssetRecord; url: string }[]>([]);
@@ -204,21 +197,25 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
   };
 
   const handlePublish = async () => {
-    setIsPublishing(true);
-    
-    // Simulate a sequential publishing process for visual effect
-    const platforms = ['youtube', 'instagram', 'tiktok'];
-    
-    for (const platform of platforms) {
-        setPlatformStatuses(prev => ({ ...prev, [platform]: 'uploading' }));
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        setPlatformStatuses(prev => ({ ...prev, [platform]: 'optimizing' }));
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        setPlatformStatuses(prev => ({ ...prev, [platform]: 'done' }));
+    setOpeningPublish(true);
+    // Primary caption: Instagram variant (most portable); user edits in the sheet.
+    const ig = socialCampaign?.instagram;
+    let media: PublishDraft['media'] = null;
+    if (videoUrl) {
+      try {
+        const blob = await urlToBlob(videoUrl);
+        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+        media = { blob, mime: blob.type || 'video/webm', name: `creativeos-campaign.${ext}` };
+      } catch { /* publish text-only if the video can't be read */ }
     }
-
-    setIsPublishing(false);
-    setIsPublished(true);
+    setPublishDraft({
+      text: ig?.caption ?? topic,
+      hashtags: ig?.hashtags ?? [],
+      platforms: ['instagram', 'tiktok', 'youtube'],
+      scheduledAt: scheduleDate && scheduleTime ? `${scheduleDate}T${scheduleTime}` : null,
+      media,
+    });
+    setOpeningPublish(false);
   };
 
   const reset = () => {
@@ -228,9 +225,7 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
     setConcepts([]);
     setTopic('');
     setSocialCampaign(null);
-    setPlatformStatuses({ youtube: 'idle', instagram: 'idle', tiktok: 'idle' });
-    setIsPublished(false);
-    setIsPublishing(false);
+    setPublishDraft(null);
     setError(null);
   };
 
@@ -414,33 +409,6 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
         );
     }
 
-    if (isPublished) {
-         return (
-            <div className="h-full flex flex-col items-center justify-center animate-fade-in">
-                <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mb-6 shadow-lg shadow-green-500/40">
-                    <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                </div>
-                <h2 className="text-3xl font-bold text-white mb-2">Campaign Deployed</h2>
-                <p className="text-gray-400 mb-8">Your content is now live across the network.</p>
-                <div className="bg-gray-800 rounded-lg p-4 w-full max-w-md mb-8 border border-gray-700">
-                    <div className="flex justify-between text-sm mb-2">
-                        <span className="text-gray-400">Scheduled For:</span>
-                        <span className="text-white font-mono">{scheduleDate} @ {scheduleTime}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                         <span className="text-gray-400">Platforms:</span>
-                         <div className="flex gap-2">
-                            <span className="text-red-400">YT</span>
-                            <span className="text-pink-400">IG</span>
-                            <span className="text-cyan-400">TK</span>
-                         </div>
-                    </div>
-                </div>
-                <button onClick={reset} className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition">Return to Studio</button>
-            </div>
-         );
-    }
-
     return (
         <div className="h-full flex flex-col animate-fade-in">
             <div className="flex justify-between items-center mb-6 bg-gray-800/50 p-4 rounded-xl border border-gray-700">
@@ -459,11 +427,11 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
                      </div>
                      <button 
                         onClick={handlePublish}
-                        disabled={isPublishing}
+                        disabled={openingPublish}
                         className="bg-green-600 hover:bg-green-500 disabled:bg-gray-600 text-white font-bold px-6 py-2 rounded-lg transition shadow-lg shadow-green-900/20 flex items-center gap-2"
                      >
-                        {isPublishing ? 'Deploying Sequence...' : 'Launch Campaign'}
-                        {!isPublishing && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>}
+                        {openingPublish ? 'Preparing...' : 'Launch Campaign'}
+                        {!openingPublish && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>}
                      </button>
                  </div>
             </div>
@@ -471,15 +439,6 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow overflow-y-auto pb-4">
                 {/* YouTube Card */}
                 <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden flex flex-col relative">
-                    {platformStatuses.youtube !== 'idle' && (
-                        <div className="absolute inset-0 bg-black/80 z-10 flex flex-col items-center justify-center">
-                            {platformStatuses.youtube === 'done' ? (
-                                <div className="text-green-500 flex flex-col items-center"><svg className="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>Scheduled</div>
-                            ) : (
-                                <div className="text-red-400 flex flex-col items-center"><Spinner className="mb-2"/>{platformStatuses.youtube === 'uploading' ? 'Uploading...' : 'Optimizing SEO...'}</div>
-                            )}
-                        </div>
-                    )}
                     <div className="bg-red-900/20 border-b border-red-900/30 p-4 flex items-center gap-2">
                         <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
                         <h3 className="font-bold text-white">YouTube Shorts</h3>
@@ -505,15 +464,6 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
 
                 {/* Instagram Card */}
                 <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden flex flex-col relative">
-                     {platformStatuses.instagram !== 'idle' && (
-                        <div className="absolute inset-0 bg-black/80 z-10 flex flex-col items-center justify-center">
-                            {platformStatuses.instagram === 'done' ? (
-                                <div className="text-green-500 flex flex-col items-center"><svg className="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>Scheduled</div>
-                            ) : (
-                                <div className="text-pink-400 flex flex-col items-center"><Spinner className="mb-2"/>{platformStatuses.instagram === 'uploading' ? 'Uploading...' : 'Applying Filters...'}</div>
-                            )}
-                        </div>
-                    )}
                      <div className="bg-pink-900/20 border-b border-pink-900/30 p-4 flex items-center gap-2">
                         <svg className="w-5 h-5 text-pink-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
                         <h3 className="font-bold text-white">Instagram Reels</h3>
@@ -539,15 +489,6 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
 
                 {/* TikTok Card */}
                 <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden flex flex-col relative">
-                    {platformStatuses.tiktok !== 'idle' && (
-                        <div className="absolute inset-0 bg-black/80 z-10 flex flex-col items-center justify-center">
-                            {platformStatuses.tiktok === 'done' ? (
-                                <div className="text-green-500 flex flex-col items-center"><svg className="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>Scheduled</div>
-                            ) : (
-                                <div className="text-cyan-400 flex flex-col items-center"><Spinner className="mb-2"/>{platformStatuses.tiktok === 'uploading' ? 'Uploading...' : 'Syncing Audio...'}</div>
-                            )}
-                        </div>
-                    )}
                      <div className="bg-cyan-900/20 border-b border-cyan-900/30 p-4 flex items-center gap-2">
                         <svg className="w-5 h-5 text-cyan-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93v6.16c0 2.52-1.12 4.84-2.98 6.37-1.48 1.23-3.38 1.94-5.45 1.99-2.41.04-4.78-1.03-6.26-2.83-1.51-1.84-2.18-4.26-1.8-6.6.42-2.57 2-4.81 4.22-6.11 1.37-.8 2.94-1.18 4.52-1.06.22.02.45.04.67.08v4.16c-1.11-.24-2.29-.16-3.31.26-1.08.44-1.93 1.27-2.38 2.36-.44 1.08-.42 2.31.07 3.37.48 1.04 1.39 1.86 2.52 2.19 1.15.34 2.4.19 3.45-.37 1.04-.56 1.77-1.52 1.94-2.68.04-.26.06-.52.06-.79V4.07c0-.04.01-.09.02-.13 1.21.02 2.43.01 3.64.01z"/></svg>
                         <h3 className="font-bold text-white">TikTok</h3>
@@ -581,6 +522,7 @@ const Studio: React.FC<StudioProps> = ({ onBack }) => {
       {step === 1 && renderStep1()}
       {step === 2 && renderStep2()}
       {step === 3 && renderStep3()}
+      {publishDraft && <PublishSheet draft={publishDraft} onClose={() => setPublishDraft(null)} />}
     </div>
   );
 };
