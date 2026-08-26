@@ -4,6 +4,8 @@
 
 **Live:** https://soldiomai.github.io/CreativeOS/ (installable PWA — works instantly with the free provider or demo mode, bring your own API keys for Gemini/OpenAI)
 
+> **Part of a bigger system:** CreativeOS is the human **Creative Console** of the [Diwaniya AI Content OS](https://github.com/Soldiom/soldiom-instagram-os) — its creative engines (Hook Foundry, concepts, per-platform metadata) were ported into that system's `app/creative/` package as the autonomous Creative Brain, wired to a REHOOK/SCALE learning loop. This PWA remains fully standalone for hands-on creative work.
+
 ## Features
 
 - **✍️ Write** — scripts, hooks, captions, and ad copy with tone & platform presets
