@@ -6,6 +6,60 @@
 
 > **Part of a bigger system:** CreativeOS is the human **Creative Console** of the [Diwaniya AI Content OS](https://github.com/Soldiom/soldiom-instagram-os) — its creative engines (Hook Foundry, concepts, per-platform metadata) were ported into that system's `app/creative/` package as the autonomous Creative Brain, wired to a REHOOK/SCALE learning loop. This PWA remains fully standalone for hands-on creative work.
 
+## AI Influencers (production layer)
+
+CreativeOS includes a first-class **AI influencer production engine** — not a separate app. Each influencer is a persona with voice, dialect rules, platforms, and a task queue. Content generation runs through **GitHub Copilot CLI** (local brain), not cloud API keys.
+
+### Quick start (influencers + Copilot)
+
+```bash
+npm install
+
+# Terminal 1 — Copilot CLI bridge (required for real generation)
+npm run bridge
+
+# Terminal 2 — CreativeOS UI
+npm run dev
+```
+
+Open **Influencers** in the sidebar (RTL Arabic UI, orange accents).
+
+### Copilot CLI setup
+
+1. Install: `npm install -g @github/copilot`
+2. Authenticate: `copilot auth login` (or `export COPILOT_GITHUB_TOKEN=…`)
+3. Start bridge: `npm run bridge` → listens on `http://127.0.0.1:4789`
+4. Verify: `curl http://127.0.0.1:4789/health`
+
+### How generation works
+
+```
+User assigns task → persona system prompt (voice + DO/DON'T + dialect table)
+                  → POST http://127.0.0.1:4789/generate
+                  → copilot -p "…" -s --no-ask-user
+                  → JSON (title, hook, caption, slides)
+                  → banned-word dialect pass (كيف→شلون, etc.)
+                  → Review board → Blotato schedule stub → Export PNGs + caption.txt
+```
+
+If `copilot` is missing, the UI shows install/auth steps. A **labeled local template fallback** is used only as last resort.
+
+### Influencer features
+
+| Feature | Description |
+| --- | --- |
+| **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
+| **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |
+| **Instagram factory** | 6–7 slide carousels, Gulf dialect caption, slide editor + live preview |
+| **Review board** | الجميع / للمراجعة / مجدول / منشور |
+| **News sources** | Fetch now, add sources, tags |
+| **Trend radar** | Rewrite trends بأسلوبي via Copilot |
+| **Dialect table** | Banned words dictionary (MSA → Gulf) |
+| **Analytics** | مين جاب شنو — followers, saves, shares + decision cards |
+| **Blotato stub** | Schedule to Instagram, Threads, TikTok, X, YouTube Shorts |
+| **Integrations** | Slots for Notion, Canva, Figma, ElevenLabs |
+| **YouTube path** | Script + title + description + Shorts checkbox (stub) |
+
 ## Features
 
 - **✍️ Write** — scripts, hooks, captions, and ad copy with tone & platform presets
@@ -82,6 +136,7 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite dev server |
+| `npm run bridge` | Start Copilot CLI bridge (port 4789) — required for influencer generation |
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run typecheck` | TypeScript type checking |
@@ -93,6 +148,7 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 ├── App.tsx                    # Shell: landing → sidebar + tab routing
 ├── i18n.tsx                   # EN/AR translations + RTL provider
 ├── components/
+│   ├── InfluencersHub.tsx     # AI influencers: personas, tasks, IG factory, review
 │   ├── StudioHub.tsx          # 4-tool studio launcher (Write/Design/Voice/Video)
 │   ├── Studio.tsx             # Video pipeline (concepts → keyframe → Veo → social)
 │   ├── EditorTool.tsx         # Image generation & editing
@@ -102,8 +158,12 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 │   ├── PublishSheet.tsx       # Publish modal (Metricool / webhook / share)
 │   └── Settings.tsx           # API keys, connections, aspect ratio, language
 ├── relay/                     # Optional Cloudflare Worker CORS relay for Metricool
+├── server/
+│   └── copilot-bridge.mjs     # Local HTTP bridge → GitHub Copilot CLI
 └── services/
     ├── config.ts              # Key/aspect/language/connections storage + app events
+    ├── influencers/           # Persona registry + production task queue
+    ├── production/            # Copilot client, carousel factory, dialect, export
     ├── library.ts             # IndexedDB asset store (idb)
     ├── geminiService.ts       # Facade over the active provider (lazy-loaded)
     ├── connectors/

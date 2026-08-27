@@ -8,6 +8,7 @@ export interface ImageFile {
 
 export enum AppTab {
   DASHBOARD = 'DASHBOARD',
+  INFLUENCERS = 'INFLUENCERS',
   STUDIO = 'STUDIO',
   LIBRARY = 'LIBRARY',
   SETTINGS = 'SETTINGS',

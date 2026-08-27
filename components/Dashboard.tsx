@@ -17,13 +17,14 @@ const STATS: StatDef[] = [
 ];
 
 interface QuickAction {
-  tool: 'write' | 'design' | 'voice' | 'video';
+  tool: 'write' | 'design' | 'voice' | 'video' | 'influencers';
   labelKey: TranslationKey;
   descKey: TranslationKey;
   accent: string;
 }
 
 const ACTIONS: QuickAction[] = [
+  { tool: 'influencers', labelKey: 'dash.influencers', descKey: 'dash.influencers.desc', accent: 'from-orange-600 to-amber-500' },
   { tool: 'write', labelKey: 'tool.write', descKey: 'tool.write.desc', accent: 'from-blue-600 to-cyan-500' },
   { tool: 'design', labelKey: 'tool.design', descKey: 'tool.design.desc', accent: 'from-cyan-600 to-teal-500' },
   { tool: 'voice', labelKey: 'tool.voice', descKey: 'tool.voice.desc', accent: 'from-purple-600 to-blue-500' },
@@ -31,6 +32,10 @@ const ACTIONS: QuickAction[] = [
 ];
 
 const openTool = (tool: QuickAction['tool']) => {
+  if (tool === 'influencers') {
+    navigateTo('INFLUENCERS');
+    return;
+  }
   // Persist the choice: StudioHub is lazy-loaded, so its event listener may not
   // be attached yet on first navigation. It reads this key on mount.
   try { sessionStorage.setItem('creativeos.pendingTool', tool); } catch { /* non-blocking */ }

@@ -8,6 +8,7 @@ import { isDemoMode, navigateTo, hasStarted as loadStarted, setStarted } from '.
 
 // Tabs are code-split so the initial bundle stays small; each loads on first visit.
 const Dashboard = lazy(() => import('./components/Dashboard'));
+const InfluencersHub = lazy(() => import('./components/InfluencersHub'));
 const StudioHub = lazy(() => import('./components/StudioHub'));
 const Library = lazy(() => import('./components/Library'));
 const Settings = lazy(() => import('./components/Settings'));
@@ -105,6 +106,7 @@ function Shell() {
             <div className="flex-grow min-h-0">
               <Suspense fallback={<TabFallback />}>
                 {activeTab === AppTab.DASHBOARD && <Dashboard />}
+                {activeTab === AppTab.INFLUENCERS && <InfluencersHub />}
                 {activeTab === AppTab.STUDIO && <StudioHub />}
                 {activeTab === AppTab.LIBRARY && <Library />}
                 {activeTab === AppTab.SETTINGS && <Settings />}
