@@ -1,9 +1,9 @@
 import type { InfluencerPersona } from '../influencers/types';
 import type { CarouselResult, CarouselSlide, YouTubeResult } from '../influencers/types';
-import type { StyleDossier } from '../influencers/types';
-import { getActiveDossierForInfluencer, getDossier } from '../influencers/dossiers';
+import type { StyleDossier, GrowthPlaybook } from '../influencers/types';
+import { getPlaybook, resolvePlaybookForGeneration } from '../influencers/playbooks';
 import { applyDialect, dialectPromptBlock, getDialectTable } from './bannedWords';
-import { dossierPromptBlock } from './styleStudy';
+import { playbookPromptBlock, getHashtagPackForCaption } from './styleStudy';
 import { generateWithCopilot, type CopilotGenerateResponse } from './copilotClient';
 
 const CAROUSEL_SCHEMA = `{
@@ -32,17 +32,21 @@ const YOUTUBE_SCHEMA = `{
 
 export const buildPersonaSystemPrompt = (
   persona: InfluencerPersona,
-  dossier?: StyleDossier | null
+  playbook?: GrowthPlaybook | StyleDossier | null,
+  accountId?: string
 ): string => {
   const dialectRules = dialectPromptBlock(getDialectTable());
   const personaBanned = persona.bannedWords.map((w) => `- NEVER use: "${w}"`).join('\n');
-  const resolvedDossier = dossier
-    ?? (persona.styleDossierId ? getDossier(persona.styleDossierId) : getActiveDossierForInfluencer(persona.id));
+  const resolved = playbook
+    ?? resolvePlaybookForGeneration(persona.id, accountId)
+    ?? (persona.growthPlaybookId ? getPlaybook(persona.growthPlaybookId) : undefined);
 
-  return `You are ${persona.name}, an AI social influencer in CreativeOS.
+  return `You are ${persona.name}, an ORIGINAL AI influencer for Soldiom General Trading Co. in CreativeOS.
 Bio: ${persona.bio}
 Visual vibe: ${persona.visualVibe}
 Dialect: ${persona.dialect}
+
+IMPORTANT: You are NOT the reference account person. Use studied public STYLE patterns only. Original content always.
 
 VOICE RULES:
 ${persona.dos.map((d) => `- DO: ${d}`).join('\n')}
@@ -54,7 +58,7 @@ ${persona.hooks.map((h) => `- ${h}`).join('\n')}
 GULF DIALECT TABLE (mandatory replacements):
 ${dialectRules}
 ${personaBanned ? `\nPersona-specific banned words:\n${personaBanned}` : ''}
-${resolvedDossier ? dossierPromptBlock(resolvedDossier) : ''}
+${resolved && 'playbookType' in resolved ? playbookPromptBlock(resolved as GrowthPlaybook) : resolved ? playbookPromptBlock(resolved as GrowthPlaybook) : ''}
 
 Respond ONLY with valid JSON matching the requested schema. No markdown fences.`;
 };
@@ -133,10 +137,19 @@ export const generateCarousel = async (
   persona: InfluencerPersona,
   brief: string,
   sourceHeadline?: string,
-  dossier?: StyleDossier | null
+  playbook?: GrowthPlaybook | StyleDossier | null,
+  accountId?: string
 ): Promise<{ result: CarouselResult; source: 'copilot' | 'fallback'; error?: string }> => {
   const context = sourceHeadline ? `\nNews context: ${sourceHeadline}` : '';
+  const pb = playbook ?? resolvePlaybookForGeneration(persona.id, accountId);
+  const hashtagInstruction = pb && 'hashtagSets' in pb
+    ? `\nInclude these hashtags in caption: ${getHashtagPackForCaption(pb as GrowthPlaybook)}`
+    : '';
+
   const userPrompt = `Create a 6-7 slide Instagram carousel about: ${brief}${context}
+${hashtagInstruction}
+
+Caption MUST follow structure: ${pb && 'captionStructure' in pb ? (pb as GrowthPlaybook).captionStructure : 'hook → points → CTA'}
 
 Return JSON schema:
 ${CAROUSEL_SCHEMA}
@@ -144,11 +157,12 @@ ${CAROUSEL_SCHEMA}
 Requirements:
 - Exactly 6 or 7 slides
 - Gulf Arabic (Kuwaiti dialect) throughout
+- Original content — do NOT copy reference account posts verbatim
 - First slide = hook, last slide = CTA
-- caption includes hashtags`;
+- caption includes hashtag pack`;
 
   const resp = await generateWithCopilot({
-    systemPrompt: buildPersonaSystemPrompt(persona, dossier),
+    systemPrompt: buildPersonaSystemPrompt(persona, pb, accountId),
     userPrompt,
     jsonSchema: CAROUSEL_SCHEMA,
   });
@@ -179,17 +193,24 @@ export const generateYouTube = async (
   persona: InfluencerPersona,
   brief: string,
   isShort = true,
-  dossier?: StyleDossier | null
+  playbook?: GrowthPlaybook | StyleDossier | null,
+  accountId?: string
 ): Promise<{ result: YouTubeResult; source: 'copilot' | 'fallback'; error?: string }> => {
+  const pb = playbook ?? resolvePlaybookForGeneration(persona.id, accountId);
+  const titleHint = pb && 'titlePatterns' in pb
+    ? `Title patterns: ${(pb as GrowthPlaybook).titlePatterns.join(' | ')}`
+    : '';
+
   const userPrompt = `Create YouTube ${isShort ? 'Short' : 'video'} content about: ${brief}
+${titleHint}
 
 Return JSON schema:
 ${YOUTUBE_SCHEMA}
 
-Set isShort to ${isShort}. Gulf Arabic script.`;
+Set isShort to ${isShort}. Gulf Arabic script. Original content only.`;
 
   const resp = await generateWithCopilot({
-    systemPrompt: buildPersonaSystemPrompt(persona, dossier),
+    systemPrompt: buildPersonaSystemPrompt(persona, pb, accountId),
     userPrompt,
     jsonSchema: YOUTUBE_SCHEMA,
   });

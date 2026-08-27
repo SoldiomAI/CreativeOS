@@ -50,8 +50,10 @@ If `copilot` is missing, the UI shows install/auth steps. A **labeled local temp
 | --- | --- |
 | **Multi-tenant** | Login-lite tenant switcher — each workspace owns influencers, accounts, tasks (isolated localStorage) |
 | **Multi-account** | Bind Instagram, YouTube, TikTok, etc. per influencer |
-| **Automation pipeline** | investigate → dossier → generate → review → schedule (Copilot CLI) |
-| **Public style study** | Paste public profile URL → style dossier (labeled "public content pattern study") — no private/login bypass |
+| **Automation pipeline** | investigate → playbook → generate → review → schedule (Copilot CLI) |
+| **Growth Playbook** | **قلّد حساب** — paste public IG/YouTube URL → Copilot builds hashtag packs (core/rotating/niche), cadence, format mix, hooks/CTAs/series, 4-week organic plan → apply to your account |
+| **شغّل الحساب** | Assign task → brief auto-filled from playbook → generate in-style with hashtag pack + caption structure → review → schedule |
+| **Public style study** | Public metadata only — stops on private/login-walled profiles; original content, no impersonation by name/face |
 | **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
 | **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |
 | **Instagram factory** | 6–7 slide carousels, Gulf dialect caption, slide editor + live preview |
@@ -166,7 +168,7 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 │   └── copilot-bridge.mjs     # Local HTTP bridge → GitHub Copilot CLI
 └── services/
     ├── config.ts              # Key/aspect/language/connections storage + app events
-    ├── influencers/           # Persona registry + production task queue
+    ├── influencers/           # Persona registry + task queue + tenant storage
     ├── production/            # Copilot client, carousel factory, dialect, export
     ├── library.ts             # IndexedDB asset store (idb)
     ├── geminiService.ts       # Facade over the active provider (lazy-loaded)

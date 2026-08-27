@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useI18n } from '../../i18n';
 import type { InfluencerPersona } from '../../services/influencers/types';
 import { listAccounts } from '../../services/influencers/accounts';
+import { resolvePlaybookForGeneration } from '../../services/influencers/playbooks';
 import { runAutomationPipeline } from '../../services/production/automationPipeline';
+import { getRunAccountBrief } from '../../services/production/styleStudy';
 import { getPipelineJob } from '../../services/influencers/pipeline';
 import Spinner from '../Spinner';
 
@@ -33,6 +35,18 @@ const InfAssignTaskPanel: React.FC<InfAssignTaskPanelProps> = ({
   const selected = influencers.find((i) => i.id === selectedId);
   const accounts = selectedId ? listAccounts(selectedId) : [];
   const effectiveAccountId = accountId || accounts[0]?.id || '';
+  const activePlaybook = selectedId && effectiveAccountId
+    ? resolvePlaybookForGeneration(selectedId, effectiveAccountId)
+    : undefined;
+
+  useEffect(() => {
+    if (initialBrief) setBrief(initialBrief);
+  }, [initialBrief]);
+
+  const fillFromPlaybook = () => {
+    if (!activePlaybook) return;
+    setBrief(getRunAccountBrief(activePlaybook));
+  };
 
   const run = async () => {
     if (!selected || !brief.trim() || !effectiveAccountId) {
@@ -119,6 +133,16 @@ const InfAssignTaskPanel: React.FC<InfAssignTaskPanelProps> = ({
 
           <textarea className="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-white text-sm h-28 text-right"
             placeholder={t('inf.task.briefPlaceholder')} value={brief} onChange={(e) => setBrief(e.target.value)} />
+
+          {activePlaybook && (
+            <button
+              type="button"
+              onClick={fillFromPlaybook}
+              className="w-full py-2 rounded-full border border-orange-700 text-orange-400 text-sm hover:bg-orange-900/20"
+            >
+              {t('playbook.runAccount')}
+            </button>
+          )}
 
           <div>
             <label className="text-gray-400 text-xs block mb-1">{t('study.optionalUrl')}</label>

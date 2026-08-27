@@ -59,6 +59,7 @@ export const createInfluencer = (
     platforms: partial.platforms,
     accountIds: partial.accountIds ?? [],
     styleDossierId: partial.styleDossierId,
+    growthPlaybookId: partial.growthPlaybookId,
     status: partial.status ?? 'active',
     avatarColor: partial.avatarColor ?? pickColor(),
     createdAt: now,
@@ -67,11 +68,14 @@ export const createInfluencer = (
   return saveInfluencer(persona);
 };
 
-export const attachDossierToInfluencer = (influencerId: string, dossierId: string): void => {
+export const attachPlaybookToInfluencer = (influencerId: string, playbookId: string): void => {
   const inf = getInfluencer(influencerId);
   if (!inf) return;
-  saveInfluencer({ ...inf, styleDossierId: dossierId });
+  saveInfluencer({ ...inf, growthPlaybookId: playbookId, styleDossierId: playbookId });
 };
+
+/** @deprecated use attachPlaybookToInfluencer */
+export const attachDossierToInfluencer = attachPlaybookToInfluencer;
 
 export const deleteInfluencer = (id: string): void => {
   persist(listInfluencers().filter((i) => i.id !== id));

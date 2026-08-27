@@ -55,6 +55,11 @@ export const deleteAccount = (id: string): void => {
   persist(all.filter((a) => !(a.id === id && a.tenantId === tenantId)));
 };
 
+export const saveAccountPlaybook = (accountId: string, playbookId: string): void => {
+  const all = readTenantJson<SocialAccount[]>(SUFFIX, []);
+  persist(all.map((a) => (a.id === accountId ? { ...a, growthPlaybookId: playbookId } : a)));
+};
+
 export const bindAccountToInfluencer = (
   influencerId: string,
   accountId: string

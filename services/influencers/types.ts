@@ -17,6 +17,7 @@ export interface SocialAccount {
   handle: string;
   profileUrl?: string;
   label?: string;
+  growthPlaybookId?: string;
   createdAt: string;
 }
 
@@ -27,7 +28,6 @@ export interface StyleDossier {
   influencerId: string;
   sourceUrl: string;
   platform: InfluencerPlatform;
-  /** Always labeled as public pattern study */
   studyType: 'public content pattern study';
   status: 'complete' | 'failed' | 'private' | 'unavailable';
   error?: string;
@@ -40,10 +40,53 @@ export interface StyleDossier {
   visualPatterns?: string;
   formatMix?: string;
   citedSources: string[];
-  /** Public post captions/snippets only — no PII */
   publicSamples: string[];
   synthesizedBy: 'copilot' | 'fallback';
   synthesizedAt: string;
+}
+
+export interface HashtagSets {
+  core: string[];
+  rotating: string[];
+  niche: string[];
+}
+
+export interface WeekPlanPost {
+  day: string;
+  format: string;
+  topic: string;
+  hook: string;
+  hashtagHint: string;
+}
+
+export interface WeekPlan {
+  week: number;
+  theme: string;
+  posts: WeekPlanPost[];
+}
+
+export interface FormatMixDetail {
+  reel: string;
+  carousel: string;
+  youtubeShort: string;
+  youtubeLong: string;
+}
+
+/** Full organic growth playbook — extends style dossier with hashtag packs + 4-week plan */
+export interface GrowthPlaybook extends StyleDossier {
+  playbookType: 'growth playbook';
+  referenceHandle?: string;
+  accountId?: string;
+  hashtagSets: HashtagSets;
+  bestTimes: string[];
+  seriesPatterns: string[];
+  formatMixDetail: FormatMixDetail;
+  thumbnailPatterns: string[];
+  titlePatterns: string[];
+  organicRules: string[];
+  commentHabits: string[];
+  fourWeekPlan: WeekPlan[];
+  appliedAt?: string;
 }
 
 export interface InfluencerPersona {
@@ -61,6 +104,7 @@ export interface InfluencerPersona {
   platforms: InfluencerPlatform[];
   accountIds: string[];
   styleDossierId?: string;
+  growthPlaybookId?: string;
   status: InfluencerStatus;
   avatarColor: string;
   createdAt: string;
@@ -210,6 +254,6 @@ export interface PublicProfileFetchResult {
   error?: string;
   /** Public metadata only */
   bio?: string;
-  publicPosts?: Array<{ caption?: string; type?: string; date?: string }>;
+  publicPosts?: Array<{ caption?: string; type?: string; date?: string; time?: string }>;
   postingFrequency?: string;
 }

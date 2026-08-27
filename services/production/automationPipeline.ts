@@ -1,13 +1,13 @@
 import type { InfluencerPlatform, TaskType, PipelineJob } from '../influencers/types';
 import { getInfluencer } from '../influencers/registry';
 import { getAccount } from '../influencers/accounts';
-import { getActiveDossierForInfluencer } from '../influencers/dossiers';
+import { resolvePlaybookForGeneration } from '../influencers/playbooks';
 import {
   createPipelineJob, updatePipelineJob, advancePipelineStage, getPipelineJob,
 } from '../influencers/pipeline';
 import { createTask, updateTask, getTask } from '../influencers/tasks';
 import { generateCarousel, generateYouTube } from './carouselFactory';
-import { studyPublicProfile } from './styleStudy';
+import { buildGrowthPlaybook } from './styleStudy';
 import { scheduleToBlotato } from './blotato';
 
 export interface RunPipelineParams {
@@ -51,21 +51,20 @@ export const runAutomationPipeline = async (
     // Stage 1: investigate (optional public profile study)
     if (params.studyUrl) {
       advancePipelineStage(job.id, 'investigate', `Studying public profile: ${params.studyUrl}`);
-      const study = await studyPublicProfile(params.influencerId, params.studyUrl);
-      if (study.error && study.dossier?.status !== 'complete') {
+      const study = await buildGrowthPlaybook(params.influencerId, params.studyUrl, params.accountId);
+      if (study.error && study.playbook?.status !== 'complete') {
         updatePipelineJob(job.id, { stage: 'failed', error: study.error });
         return { job: getPipelineJob(job.id)!, error: study.error };
       }
-      advancePipelineStage(job.id, 'dossier', 'Style dossier attached to persona');
+      advancePipelineStage(job.id, 'dossier', 'Growth playbook attached');
     } else {
-      advancePipelineStage(job.id, 'dossier', 'Using existing persona dossier if any');
-      const existing = getActiveDossierForInfluencer(params.influencerId);
+      advancePipelineStage(job.id, 'dossier', 'Using existing growth playbook if any');
+      const existing = resolvePlaybookForGeneration(params.influencerId, params.accountId);
       if (existing) {
-        advancePipelineStage(job.id, 'dossier', `Loaded dossier from ${existing.sourceUrl}`);
+        advancePipelineStage(job.id, 'dossier', `Loaded playbook from ${existing.sourceUrl}`);
       }
     }
 
-    // Stage 2: generate in-character
     advancePipelineStage(job.id, 'generate', 'Copilot CLI generating content');
     const task = createTask({
       influencerId: params.influencerId,
@@ -79,10 +78,12 @@ export const runAutomationPipeline = async (
     updatePipelineJob(job.id, { taskId: task.id });
     updateTask(task.id, { status: 'generating', pipelineStage: 'generate' });
 
-    const dossier = getActiveDossierForInfluencer(params.influencerId);
+    const playbook = resolvePlaybookForGeneration(params.influencerId, params.accountId);
 
     if (params.type === 'carousel') {
-      const { result, source, error } = await generateCarousel(persona, params.brief, undefined, dossier);
+      const { result, source, error } = await generateCarousel(
+        persona, params.brief, undefined, playbook, params.accountId
+      );
       updateTask(task.id, {
         result,
         status: 'review',
@@ -92,7 +93,9 @@ export const runAutomationPipeline = async (
       });
     } else {
       const isShort = params.type === 'short';
-      const { result, source, error } = await generateYouTube(persona, params.brief, isShort, dossier);
+      const { result, source, error } = await generateYouTube(
+        persona, params.brief, isShort, playbook, params.accountId
+      );
       updateTask(task.id, {
         result,
         status: 'review',
@@ -128,7 +131,7 @@ export const pipelineStageLabel = (stage: PipelineJob['stage'], isAr: boolean): 
   const labels: Record<string, [string, string]> = {
     queued: ['Queued', 'في الانتظار'],
     investigate: ['Investigate', 'تحقيق عام'],
-    dossier: ['Dossier', 'ملف الأسلوب'],
+    dossier: ['Playbook', 'خطة النمو'],
     generate: ['Generate', 'توليد'],
     review: ['Review', 'مراجعة'],
     schedule: ['Schedule', 'جدولة'],

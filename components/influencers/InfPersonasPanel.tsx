@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { InfluencerPersona, InfluencerPlatform, StyleDossier } from '../../services/influencers/types';
+import type { InfluencerPersona, InfluencerPlatform } from '../../services/influencers/types';
 import { createInfluencer } from '../../services/influencers/registry';
 import { listAccounts, createAccount, deleteAccount } from '../../services/influencers/accounts';
-import { getActiveDossierForInfluencer } from '../../services/influencers/dossiers';
+import { getActivePlaybookForInfluencer, getActivePlaybookForAccount } from '../../services/influencers/playbooks';
 import InfStyleStudyModal from './InfStyleStudyModal';
-import Spinner from '../Spinner';
+import InfPlaybookPanel from './InfPlaybookPanel';
 
 interface InfPersonasPanelProps {
   influencers: InfluencerPersona[];
@@ -29,7 +29,7 @@ const InfPersonasPanel: React.FC<InfPersonasPanelProps> = ({
 
   const selected = influencers.find((i) => i.id === selectedId);
   const accounts = selectedId ? listAccounts(selectedId) : [];
-  const dossier = selectedId ? getActiveDossierForInfluencer(selectedId) : undefined;
+  const playbook = selectedId ? getActivePlaybookForInfluencer(selectedId) : undefined;
 
   const addAccount = () => {
     if (!selectedId || !accHandle.trim()) return;
@@ -103,33 +103,36 @@ const InfPersonasPanel: React.FC<InfPersonasPanelProps> = ({
               onClick={() => setShowStudy(true)}
               className="mt-4 px-4 py-2 rounded-full bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold"
             >
-              {t('study.title')}
+              {t('playbook.imitate')}
             </button>
           </div>
 
-          {/* Style dossier */}
-          {dossier && (
+          {playbook && playbook.status === 'complete' && (
             <div className="bg-gray-900/70 border border-orange-900/30 rounded-2xl p-4">
-              <p className="text-orange-400 text-xs font-mono uppercase mb-2">{dossier.studyType}</p>
-              <p className="text-gray-400 text-xs">{dossier.sourceUrl}</p>
-              <p className="text-white text-sm mt-2">{dossier.postingCadence}</p>
-              <p className="text-gray-500 text-xs mt-1">{dossier.hooks.slice(0, 3).join(' · ')}</p>
+              <InfPlaybookPanel playbook={playbook} compact={false} />
             </div>
           )}
 
-          {/* Social accounts */}
           <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5">
             <h4 className="text-white font-bold text-sm mb-3">{t('accounts.title')}</h4>
             <div className="space-y-2 mb-4">
-              {accounts.map((acc) => (
-                <div key={acc.id} className="flex items-center justify-between p-2 rounded-lg border border-gray-800">
-                  <div className="text-right">
-                    <p className="text-white text-sm">@{acc.handle}</p>
-                    <p className="text-gray-500 text-xs">{acc.platform}</p>
+              {accounts.map((acc) => {
+                const accPb = getActivePlaybookForAccount(acc.id);
+                return (
+                  <div key={acc.id} className="p-2 rounded-lg border border-gray-800">
+                    <div className="flex items-center justify-between">
+                      <div className="text-right">
+                        <p className="text-white text-sm">@{acc.handle}</p>
+                        <p className="text-gray-500 text-xs">{acc.platform}</p>
+                      </div>
+                      <button onClick={() => { deleteAccount(acc.id); onRefresh(); }} className="text-red-400 text-xs">✕</button>
+                    </div>
+                    {accPb && (
+                      <p className="text-emerald-500/80 text-[10px] mt-1">{t('playbook.activeOnAccount')}</p>
+                    )}
                   </div>
-                  <button onClick={() => { deleteAccount(acc.id); onRefresh(); }} className="text-red-400 text-xs">✕</button>
-                </div>
-              ))}
+                );
+              })}
               {accounts.length === 0 && <p className="text-gray-600 text-xs">{t('accounts.empty')}</p>}
             </div>
             <div className="flex gap-2 flex-wrap">
