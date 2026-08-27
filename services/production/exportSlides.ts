@@ -3,84 +3,91 @@ import type { CarouselResult, CarouselSlide } from '../influencers/types';
 const SLIDE_W = 1080;
 const SLIDE_H = 1350;
 
-const drawSlideToCanvas = (slide: CarouselSlide, index: number, total: number): HTMLCanvasElement => {
+/** White Instagram-style slide — matches prototype editor preview */
+const drawWhiteSlide = (slide: CarouselSlide, index: number, total: number): HTMLCanvasElement => {
   const canvas = document.createElement('canvas');
   canvas.width = SLIDE_W;
   canvas.height = SLIDE_H;
   const ctx = canvas.getContext('2d')!;
 
-  // Dark gradient background with orange accent
-  const grad = ctx.createLinearGradient(0, 0, SLIDE_W, SLIDE_H);
-  grad.addColorStop(0, '#111827');
-  grad.addColorStop(1, '#1c1917');
-  ctx.fillStyle = grad;
+  // White background
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
 
-  // Orange accent bar
-  ctx.fillStyle = '#f97316';
-  ctx.fillRect(0, 0, SLIDE_W, 8);
-
-  // Badge
-  ctx.fillStyle = 'rgba(249, 115, 22, 0.2)';
-  ctx.strokeStyle = '#f97316';
-  ctx.lineWidth = 2;
-  roundRect(ctx, 60, 80, 200, 48, 24);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#fb923c';
-  ctx.font = '24px sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(slide.badge || `${index + 1}/${total}`, 240, 115);
-
-  // Intro
-  ctx.fillStyle = '#9ca3af';
-  ctx.font = '28px sans-serif';
+  // Faint slide number watermark
+  ctx.fillStyle = 'rgba(0,0,0,0.04)';
+  ctx.font = 'bold 420px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(slide.intro, SLIDE_W / 2, 200);
+  ctx.fillText(String(index + 1).padStart(2, '0'), SLIDE_W / 2, SLIDE_H * 0.55);
 
-  // Line1
-  ctx.fillStyle = '#d1d5db';
-  ctx.font = '36px sans-serif';
-  wrapText(ctx, slide.line1, SLIDE_W / 2, 280, SLIDE_W - 120, 44);
-
-  // Hero (large)
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 64px sans-serif';
-  wrapText(ctx, slide.hero, SLIDE_W / 2, 520, SLIDE_W - 100, 72);
-
-  // Line2
+  // Top-right orange circle
   ctx.fillStyle = '#f97316';
-  ctx.font = '32px sans-serif';
-  wrapText(ctx, slide.line2, SLIDE_W / 2, 900, SLIDE_W - 120, 40);
+  ctx.beginPath();
+  ctx.arc(SLIDE_W - 90, 90, 36, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Footer
-  ctx.fillStyle = '#6b7280';
-  ctx.font = '22px sans-serif';
-  ctx.fillText('CreativeOS — Soldiom', SLIDE_W / 2, SLIDE_H - 60);
+  // Slide counter badge (top-left)
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`${index + 1}/${total}`, 70, 100);
+
+  // AI badge
+  if (slide.badge) {
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(slide.badge, 70, 135);
+  }
+
+  // Intro (BREAKING style — red small caps area)
+  ctx.fillStyle = '#ef4444';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(slide.intro.toUpperCase(), SLIDE_W / 2, 280);
+
+  // Hero word — large black
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 96px sans-serif';
+  wrapText(ctx, slide.hero, SLIDE_W / 2, 400, SLIDE_W - 140, 100);
+
+  // Line1 — orange Arabic
+  ctx.fillStyle = '#ea580c';
+  ctx.font = 'bold 52px sans-serif';
+  wrapText(ctx, slide.line1, SLIDE_W / 2, 620, SLIDE_W - 120, 62);
+
+  // Orange separator line
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(SLIDE_W * 0.15, 780);
+  ctx.lineTo(SLIDE_W * 0.85, 780);
+  ctx.stroke();
+
+  // Line2 — body text
+  ctx.fillStyle = '#374151';
+  ctx.font = '36px sans-serif';
+  wrapText(ctx, slide.line2, SLIDE_W / 2, 860, SLIDE_W - 120, 48);
+
+  // Footer swipe hint on first slide
+  if (index === 0) {
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '28px sans-serif';
+    ctx.fillText('← اسحب', SLIDE_W / 2, SLIDE_H - 80);
+  }
 
   return canvas;
 };
 
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
+/** Compact thumbnail for review board strip */
+export const drawSlideThumb = (slide: CarouselSlide, index: number, total: number, w = 220, h = 275): string => {
+  const full = drawWhiteSlide(slide, index, total);
+  const thumb = document.createElement('canvas');
+  thumb.width = w;
+  thumb.height = h;
+  const ctx = thumb.getContext('2d')!;
+  ctx.drawImage(full, 0, 0, w, h);
+  return thumb.toDataURL('image/png');
+};
 
 function wrapText(
   ctx: CanvasRenderingContext2D,
@@ -106,8 +113,10 @@ function wrapText(
   if (line) ctx.fillText(line, x, cy);
 }
 
-export const renderSlidePreview = (slide: CarouselSlide): string => {
-  const canvas = drawSlideToCanvas(slide, 0, 1);
+export const SLIDE_ROLE_LABELS = ['تمهيد', 'نقاط', 'بطاقات', 'مقارنة', 'خطوات', 'نقاط', 'CTA'];
+
+export const renderSlidePreview = (slide: CarouselSlide, index = 0, total = 7): string => {
+  const canvas = drawWhiteSlide(slide, index, total);
   return canvas.toDataURL('image/png');
 };
 
@@ -119,7 +128,7 @@ export const exportCarouselZip = async (
   const blobs: { name: string; blob: Blob }[] = [];
 
   for (let i = 0; i < slides.length; i++) {
-    const canvas = drawSlideToCanvas(slides[i], i, slides.length);
+    const canvas = drawWhiteSlide(slides[i], i, slides.length);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('canvas blob failed'))), 'image/png');
     });
@@ -131,17 +140,14 @@ export const exportCarouselZip = async (
     blob: new Blob([result.caption], { type: 'text/plain;charset=utf-8' }),
   });
 
-  // Minimal ZIP without external deps — use download individual files if zip unavailable
-  if (blobs.length <= 8) {
-    for (const { name, blob } of blobs) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${filename}-${name}`;
-      a.click();
-      URL.revokeObjectURL(url);
-      await new Promise((r) => setTimeout(r, 200));
-    }
+  for (const { name, blob } of blobs) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filename}-${name}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    await new Promise((r) => setTimeout(r, 200));
   }
 };
 

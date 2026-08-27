@@ -79,6 +79,9 @@ export interface TrendItem {
   id: string;
   topic: string;
   source: string;
+  handle?: string;
+  views?: number;
+  likes?: number;
   fetchedAt: string;
 }
 
@@ -95,6 +98,14 @@ export interface DecisionCard {
   insight: string;
   action: string;
   metric?: keyof ContentMetrics;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  title: string;
+  metric: number;
+  format: 'Reel' | 'Carousel' | 'Short';
+  metricType: 'followers' | 'saves' | 'shares';
 }
 
 export interface IntegrationSlot {
