@@ -56,6 +56,7 @@ If `copilot` is missing, the UI shows install/auth steps. A **labeled local temp
 | **Tool registry** | Each tool: CLI/MCP kind, limits, latency hint, pipeline order — seed: Copilot, ffmpeg, ElevenLabs, Blotato, Notion, Canva, Figma, YouTube API |
 | **Capability gaps** | After each run: missing tools with MCP vs CLI recommendation + "أضف للسيستم" connector spec stub |
 | **Video path** | Script + shot list + voiceover + on-screen text + hashtags + thumbnail title; ffmpeg if available else labeled stub |
+| **شغّل الحساب** | Brief from virality prediction → orchestrated generate → gap report → review → schedule |
 | **Public style study** | Public metadata only — stops on private/login-walled profiles; original content, no impersonation by name/face |
 | **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
 | **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |
