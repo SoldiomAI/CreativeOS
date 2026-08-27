@@ -1,5 +1,5 @@
 import type {
-  ProductionTask, TaskStatus, TaskType, CarouselResult, YouTubeResult, PipelineStage,
+  ProductionTask, TaskStatus, TaskType, CarouselResult, YouTubeResult, JobStage,
 } from './types';
 import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from './tenantStorage';
 
@@ -37,9 +37,11 @@ export const createTask = (params: {
   platform?: ProductionTask['platform'];
   sourceId?: string;
   jobId?: string;
-  pipelineStage?: PipelineStage;
+  jobStage?: JobStage;
+  pipelineStage?: JobStage;
 }): ProductionTask => {
   const now = new Date().toISOString();
+  const stage = params.jobStage ?? params.pipelineStage ?? 'connect';
   const task: ProductionTask = {
     id: crypto.randomUUID?.() ?? `task-${Date.now()}`,
     tenantId: getActiveTenantId(),
@@ -49,9 +51,11 @@ export const createTask = (params: {
     type: params.type,
     brief: params.brief,
     status: 'queued',
-    pipelineStage: params.pipelineStage ?? 'queued',
+    jobStage: stage,
+    pipelineStage: stage,
     jobId: params.jobId,
     sourceId: params.sourceId,
+    stageHistory: [{ stage: 'connect', status: 'completed', at: now }],
     createdAt: now,
     updatedAt: now,
   };
@@ -79,14 +83,14 @@ export const saveCarouselResult = (
   result: CarouselResult,
   generatedBy: 'copilot' | 'fallback'
 ): ProductionTask | undefined =>
-  updateTask(id, { result, status: 'review', pipelineStage: 'review', generatedBy });
+  updateTask(id, { result, status: 'review', jobStage: 'review', pipelineStage: 'review', generatedBy });
 
 export const saveYouTubeResult = (
   id: string,
   result: YouTubeResult,
   generatedBy: 'copilot' | 'fallback'
 ): ProductionTask | undefined =>
-  updateTask(id, { result, status: 'review', pipelineStage: 'review', generatedBy });
+  updateTask(id, { result, status: 'review', jobStage: 'review', pipelineStage: 'review', generatedBy });
 
 export const updateCarouselSlides = (
   taskId: string,

@@ -4,13 +4,12 @@ import type { ReviewColumn } from '../../services/influencers/types';
 import InfTenantSwitcher from './InfTenantSwitcher';
 
 export type InfView =
+  | 'production'
   | 'board'
   | 'sources'
   | 'radar'
   | 'dialect'
-  | 'numbers'
-  | 'personas'
-  | 'assign';
+  | 'numbers';
 
 interface InfTopBarProps {
   view: InfView;
@@ -59,10 +58,10 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
             Copilot CLI {copilotOk ? '✓' : '—'}
           </span>
           <button
-            onClick={() => onView('assign')}
+            onClick={() => onView('production')}
             className="px-5 py-2.5 rounded-full bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm shadow-lg shadow-orange-900/40 transition"
           >
-            {t('inf.addNews')}
+            {t('prod.title')}
           </button>
         </div>
       </div>
@@ -86,7 +85,7 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
         <span className="w-px h-8 bg-gray-700 mx-1 shrink-0 self-center" />
 
         {([
-          ['personas', t('inf.nav.registry')],
+          ['production', t('prod.title')],
           ['sources', t('inf.nav.sources')],
           ['dialect', t('inf.nav.dialect')],
           ['radar', t('inf.nav.radar')],

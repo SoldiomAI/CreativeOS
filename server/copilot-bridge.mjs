@@ -288,6 +288,15 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (req.method === 'GET' && req.url === '/config/connectors') {
+    return json(res, 200, {
+      ok: true,
+      youtube: !!(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
+      blotato: !!process.env.BLOTATO_API_KEY,
+      instagram: !!(process.env.INSTAGRAM_APP_ID || process.env.BLOTATO_API_KEY),
+    });
+  }
+
   if (req.method === 'GET' && req.url === '/tools/status') {
     const copilot = await checkCopilotInstalled();
     const ffmpeg = await checkFfmpegInstalled();

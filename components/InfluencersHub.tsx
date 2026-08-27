@@ -2,14 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { listInfluencers, getInfluencer } from '../services/influencers/registry';
 import { listTasks, getTask, tasksByReviewColumn } from '../services/influencers/tasks';
-import { listAccounts, createAccount } from '../services/influencers/accounts';
+import { listAccounts, getAccount, canLivePublish } from '../services/influencers/accounts';
 import { getPipelineJob } from '../services/influencers/pipeline';
 import type { ReviewColumn, ProductionTask, PipelineJob, InfluencerPersona } from '../services/influencers/types';
 import { listSources, refreshTrendRadar, listTrends } from '../services/production/newsSources';
-import { rewriteTrendInStyle } from '../services/production/carouselFactory';
 import { checkCopilotHealth, type CopilotHealth } from '../services/production/copilotClient';
 import { getDialectTable, saveDialectTable, applyDialect, type DialectEntry } from '../services/production/bannedWords';
-import { scheduleToBlotato } from '../services/production/blotato';
 
 import InfTopBar, { type InfView } from './influencers/InfTopBar';
 import InfReviewBoard from './influencers/InfReviewBoard';
@@ -17,14 +15,13 @@ import InfSourcesView from './influencers/InfSourcesView';
 import InfTrendRadarView from './influencers/InfTrendRadarView';
 import InfAnalyticsView from './influencers/InfAnalyticsView';
 import InfPersonasPanel from './influencers/InfPersonasPanel';
-import InfAssignTaskPanel from './influencers/InfAssignTaskPanel';
 import InfPipelineBar from './influencers/InfPipelineBar';
 
 const InfluencersHub: React.FC = () => {
   const { t, lang } = useI18n();
   const isAr = lang === 'ar';
 
-  const [view, setView] = useState<InfView>('board');
+  const [view, setView] = useState<InfView>('production');
   const [reviewCol, setReviewCol] = useState<ReviewColumn>('all');
   const [influencers, setInfluencers] = useState<InfluencerPersona[]>([]);
   const [tasks, setTasks] = useState<ProductionTask[]>([]);
@@ -34,8 +31,6 @@ const InfluencersHub: React.FC = () => {
   const [sources, setSources] = useState(listSources());
   const [trends, setTrends] = useState(listTrends());
   const [dialectTable, setDialectTable] = useState<DialectEntry[]>(getDialectTable());
-  const [assignBrief, setAssignBrief] = useState('');
-  const [showAssign, setShowAssign] = useState(false);
   const [activeJob, setActiveJob] = useState<PipelineJob | null>(null);
 
   const refresh = useCallback(() => {
@@ -46,13 +41,6 @@ const InfluencersHub: React.FC = () => {
     setTrends(listTrends());
     setDialectTable(getDialectTable());
     if (!selectedId && infs[0]) setSelectedId(infs[0].id);
-    // Ensure default account exists for selected influencer
-    if (selectedId || infs[0]?.id) {
-      const id = selectedId ?? infs[0]?.id;
-      if (id && listAccounts(id).length === 0) {
-        createAccount(id, 'instagram', infs.find((i) => i.id === id)?.name.replace(/\s/g, '_').toLowerCase() ?? 'persona');
-      }
-    }
   }, [selectedId]);
 
   useEffect(() => {
@@ -86,40 +74,28 @@ const InfluencersHub: React.FC = () => {
     return filteredTasks[0] ?? null;
   }, [selectedTaskId, filteredTasks, tasks]);
 
+  const activeAccount = activeTask?.accountId ? getAccount(activeTask.accountId) : undefined;
+  const livePublishOk = canLivePublish(activeAccount);
+
   useEffect(() => {
     if (activeTask && !selectedTaskId) setSelectedTaskId(activeTask.id);
   }, [activeTask, selectedTaskId]);
 
   const selected = selectedId ? getInfluencer(selectedId) : null;
 
-  const handleView = (v: InfView) => {
-    if (v === 'assign') { setShowAssign(true); return; }
-    setView(v);
-  };
-
-  const handleTaskCreated = (taskId: string) => {
+  const handleTaskCreated = (taskId: string, jobId: string) => {
     setSelectedTaskId(taskId);
+    setActiveJob(getPipelineJob(jobId) ?? null);
     setView('board');
     setReviewCol('review');
     refresh();
   };
 
-  const handleTrendRewrite = async (topic: string) => {
-    if (!selected) return;
-    const { text } = await rewriteTrendInStyle(selected, topic);
-    setAssignBrief(text);
-    setShowAssign(true);
-  };
+  const handleGoProduction = () => setView('production');
 
-  const handleSchedule = () => {
-    if (!activeTask?.result || !('caption' in activeTask.result)) return;
-    const blotatoPlatform = activeTask.platform === 'youtube' ? 'youtube_shorts' : (activeTask.platform ?? 'instagram');
-    scheduleToBlotato(
-      activeTask.id,
-      activeTask.result.caption,
-      [blotatoPlatform as 'instagram' | 'youtube_shorts' | 'threads' | 'tiktok' | 'x'],
-      new Date(Date.now() + 86400000).toISOString()
-    );
+  const handleTrendRewrite = (topic: string) => {
+    sessionStorage.setItem('creativeos.prodHint', topic);
+    setView('production');
   };
 
   const inputCls = 'w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-white text-sm focus:border-orange-500 focus:outline-none text-right';
@@ -131,44 +107,56 @@ const InfluencersHub: React.FC = () => {
         reviewCol={reviewCol}
         counts={counts}
         copilotOk={!!copilotHealth?.copilotInstalled}
-        onView={handleView}
+        onView={setView}
         onReviewCol={(c) => { setReviewCol(c); setSelectedTaskId(null); }}
         onTenantSwitch={refresh}
       />
 
       <InfPipelineBar job={activeJob} />
 
-      <div className="flex items-center gap-2 overflow-x-auto shrink-0 pb-1">
-        <span className="text-gray-600 text-xs shrink-0">{t('inf.task.influencer')}:</span>
-        {influencers.map((inf) => (
-          <button key={inf.id} onClick={() => setSelectedId(inf.id)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs whitespace-nowrap border transition ${
-              selectedId === inf.id ? 'border-orange-600 bg-orange-900/20 text-orange-300' : 'border-gray-800 text-gray-500 hover:border-gray-600'
-            }`}>
-            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: inf.avatarColor }}>
-              {inf.name.charAt(0)}
-            </span>
-            {inf.name}
-          </button>
-        ))}
-      </div>
+      {view !== 'production' && (
+        <div className="flex items-center gap-2 overflow-x-auto shrink-0 pb-1">
+          <span className="text-gray-600 text-xs shrink-0">{t('inf.task.influencer')}:</span>
+          {influencers.map((inf) => (
+            <button key={inf.id} onClick={() => setSelectedId(inf.id)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs whitespace-nowrap border transition ${
+                selectedId === inf.id ? 'border-orange-600 bg-orange-900/20 text-orange-300' : 'border-gray-800 text-gray-500'
+              }`}>
+              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: inf.avatarColor }}>
+                {inf.name.charAt(0)}
+              </span>
+              {inf.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex-grow min-h-0 overflow-y-auto pb-4">
+        {view === 'production' && (
+          <InfPersonasPanel
+            influencers={influencers}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onRefresh={refresh}
+            onTaskCreated={handleTaskCreated}
+          />
+        )}
+
         {view === 'board' && (
           activeTask ? (
-            <InfReviewBoard task={activeTask} onRefresh={refresh} onSchedule={handleSchedule} />
+            <InfReviewBoard task={activeTask} canLivePublish={livePublishOk} onRefresh={refresh} />
           ) : (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <p className="text-gray-500">{t('inf.review.empty')}</p>
-              <button onClick={() => setShowAssign(true)} className="mt-4 px-6 py-2.5 rounded-full bg-orange-600 text-white font-bold text-sm">
-                {t('inf.addNews')}
+              <button onClick={handleGoProduction} className="mt-4 px-6 py-2.5 rounded-full bg-orange-600 text-white font-bold text-sm">
+                {t('prod.title')}
               </button>
             </div>
           )
         )}
 
         {view === 'sources' && (
-          <InfSourcesView sources={sources} selectedInfluencerId={selectedId} onRefresh={refresh} onTaskCreated={handleTaskCreated} />
+          <InfSourcesView sources={sources} onRefresh={refresh} onGoProduction={handleGoProduction} />
         )}
 
         {view === 'radar' && (
@@ -177,10 +165,6 @@ const InfluencersHub: React.FC = () => {
         )}
 
         {view === 'numbers' && <InfAnalyticsView influencerName={selected?.name} />}
-
-        {view === 'personas' && (
-          <InfPersonasPanel influencers={influencers} selectedId={selectedId} onSelect={setSelectedId} onRefresh={refresh} />
-        )}
 
         {view === 'dialect' && (
           <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5 animate-fade-in">
@@ -214,19 +198,6 @@ const InfluencersHub: React.FC = () => {
           </div>
         )}
       </div>
-
-      {showAssign && (
-        <InfAssignTaskPanel
-          influencers={influencers}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          initialBrief={assignBrief}
-          onClose={() => { setShowAssign(false); setAssignBrief(''); }}
-          onTaskCreated={handleTaskCreated}
-          onRefresh={refresh}
-          onPipelineUpdate={(jobId) => setActiveJob(getPipelineJob(jobId) ?? null)}
-        />
-      )}
     </div>
   );
 };

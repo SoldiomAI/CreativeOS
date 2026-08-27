@@ -9,14 +9,24 @@ export interface Tenant {
   createdAt: string;
 }
 
+export type ConnectionStatus = 'disconnected' | 'connected' | 'export-only';
+
 export interface SocialAccount {
   id: string;
   tenantId: string;
   influencerId: string;
+  /** Publish destination */
+  destination: InfluencerPlatform;
+  /** @deprecated use destination */
   platform: InfluencerPlatform;
   handle: string;
   profileUrl?: string;
   label?: string;
+  /** One-sentence production goal, e.g. "YouTube education, 3 shorts/week" */
+  goal: string;
+  /** Public profile URL to imitate (style only) */
+  referenceUrl: string;
+  connectionStatus: ConnectionStatus;
   growthPlaybookId?: string;
   createdAt: string;
 }
@@ -182,15 +192,31 @@ export interface InfluencerPersona {
 
 export type TaskType = 'carousel' | 'short' | 'youtube';
 
-export type PipelineStage =
-  | 'queued'
+/** Gated production line — every job must pass in order */
+export type JobStage =
+  | 'connect'
+  | 'brief'
   | 'investigate'
-  | 'dossier'
-  | 'generate'
+  | 'playbook'
+  | 'predict'
+  | 'produce'
   | 'review'
   | 'schedule'
-  | 'done'
+  | 'publish'
   | 'failed';
+
+/** @deprecated use JobStage */
+export type PipelineStage = JobStage;
+
+export interface StageHistoryEntry {
+  stage: JobStage;
+  status: 'completed' | 'failed' | 'active';
+  at: string;
+  note?: string;
+  error?: string;
+}
+
+export type PublishMode = 'live' | 'export';
 
 export type TaskStatus =
   | 'queued'
@@ -209,7 +235,10 @@ export interface ProductionTask {
   type: TaskType;
   brief: string;
   status: TaskStatus;
-  pipelineStage?: PipelineStage;
+  jobStage?: JobStage;
+  /** @deprecated use jobStage */
+  pipelineStage?: JobStage;
+  stageHistory?: StageHistoryEntry[];
   jobId?: string;
   sourceId?: string;
   result?: CarouselResult | YouTubeResult | VideoProductionResult;
@@ -218,6 +247,8 @@ export interface ProductionTask {
   gapProposals?: GapProposal[];
   orchestratorLog?: OrchestratorStepResult[];
   toolsUsed?: string[];
+  publishMode?: PublishMode;
+  reviewApproved?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -230,11 +261,12 @@ export interface PipelineJob {
   platform: InfluencerPlatform;
   type: TaskType;
   brief: string;
-  stage: PipelineStage;
+  stage: JobStage;
   taskId?: string;
   studyUrl?: string;
   error?: string;
   logs: string[];
+  stageHistory?: StageHistoryEntry[];
   gapProposals?: GapProposal[];
   orchestratorLog?: OrchestratorStepResult[];
   createdAt: string;

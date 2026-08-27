@@ -44,6 +44,37 @@ User assigns task → persona system prompt (voice + DO/DON'T + dialect table)
 
 If `copilot` is missing, the UI shows install/auth steps. A **labeled local template fallback** is used only as last resort.
 
+### Production runbook (operator flow — today)
+
+**One path:** Influencers → **Production line** (no separate assign / imitate modals).
+
+```bash
+cp .env.example .env.local   # optional — see connector keys below
+npm run bridge               # Terminal 1 — Copilot + connector detection
+npm run dev                  # Terminal 2
+```
+
+1. **Pick tenant** (top bar switcher)
+2. **Production line** → create influencer → **add account** (destination + @handle)
+3. Per account, set **goal** (one sentence) + **public reference URL** (required before run)
+4. **اربط الحساب** — official connectors only; without keys → **export-only** (still runs full line through review)
+5. **شغّل الحساب** — gated stages (no skips):  
+   `connect → brief → investigate → playbook → predict → produce → review → schedule → publish`
+6. **Review board** → **Approve** (human gate) → **Schedule** → **Export ZIP** or **Publish live** (live only if `connected`)
+
+| Env var (bridge `.env.local`) | Effect |
+| --- | --- |
+| *(none)* + Copilot auth | Full line through **export** — production-ready today |
+| `BLOTATO_API_KEY` | Instagram schedule via Blotato (not password scraping) |
+| `YOUTUBE_CLIENT_ID` + `YOUTUBE_CLIENT_SECRET` | Enables YouTube Data API connect screen |
+| `INSTAGRAM_APP_ID` (+ secret) | Meta Graph path; or use Blotato |
+
+**Draft PR note:** Live OAuth upload is **not fully wired** — export-only production (ZIP + caption + Blotato local stub) works end-to-end today. Live publish unlocks when connector env keys are set and account shows **Connected**.
+
+### Gated pipeline stages
+
+Every job persists **stage history** on the task. Failures stay on the failed stage with error. Gap proposals appear after **produce**. Review cannot auto-skip.
+
 ### Influencer features
 
 | Feature | Description |

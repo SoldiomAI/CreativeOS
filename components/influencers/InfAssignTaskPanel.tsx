@@ -63,7 +63,6 @@ const InfAssignTaskPanel: React.FC<InfAssignTaskPanelProps> = ({
         accountId: effectiveAccountId,
         type: taskType === 'carousel' ? 'carousel' : (isShort ? 'short' : 'youtube'),
         brief: brief.trim(),
-        studyUrl: studyUrl.trim() || undefined,
       });
 
       const updatedJob = getPipelineJob(job.id);

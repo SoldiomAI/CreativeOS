@@ -1,40 +1,38 @@
 import React from 'react';
 import { useI18n } from '../../i18n';
 import type { PipelineJob } from '../../services/influencers/types';
-import { PIPELINE_STAGES } from '../../services/influencers/pipeline';
-import { pipelineStageLabel } from '../../services/production/automationPipeline';
+import { JOB_STAGES, jobStageIndex, jobStageLabel } from '../../services/production/jobStages';
 
 interface InfPipelineBarProps {
   job: PipelineJob | null;
 }
 
 const InfPipelineBar: React.FC<InfPipelineBarProps> = ({ job }) => {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
   const isAr = lang === 'ar';
   if (!job) return null;
 
-  const stageIndex = (s: string) => PIPELINE_STAGES.indexOf(s as typeof PIPELINE_STAGES[number]);
-  const current = stageIndex(job.stage);
+  const current = job.stage === 'failed' ? -1 : jobStageIndex(job.stage);
 
   return (
     <div className="bg-gray-900/70 border border-gray-800 rounded-xl p-3 shrink-0">
-      <p className="text-gray-500 text-xs mb-2">{t('pipeline.title')}</p>
-      <div className="flex gap-1 overflow-x-auto">
-        {PIPELINE_STAGES.map((stage, i) => {
-          const done = job.stage === 'done' || (current >= 0 && i < current) || job.stage === stage;
+      <p className="text-gray-500 text-xs mb-2">{job.brief.slice(0, 60)}…</p>
+      <div className="flex gap-0.5 overflow-x-auto">
+        {JOB_STAGES.map((stage, i) => {
+          const done = job.stage !== 'failed' && current >= 0 && i < current;
           const active = job.stage === stage;
+          const failed = job.stage === 'failed' && job.stageHistory?.some((h) => h.stage === stage && h.status === 'failed');
           return (
             <div
               key={stage}
-              className={`flex-1 min-w-[60px] text-center py-1.5 rounded-lg text-[10px] font-medium transition ${
-                active
-                  ? 'bg-orange-600 text-white'
-                  : done
-                    ? 'bg-orange-900/30 text-orange-400'
-                    : 'bg-gray-800 text-gray-600'
+              className={`flex-1 min-w-[52px] text-center py-1.5 rounded text-[9px] font-medium ${
+                failed ? 'bg-red-900/40 text-red-400'
+                  : active ? 'bg-orange-600 text-white'
+                  : done ? 'bg-orange-900/30 text-orange-400'
+                  : 'bg-gray-800 text-gray-600'
               }`}
             >
-              {pipelineStageLabel(stage, isAr)}
+              {jobStageLabel(stage, isAr)}
             </div>
           );
         })}

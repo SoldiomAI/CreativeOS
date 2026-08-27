@@ -1,5 +1,6 @@
-import type { PipelineJob, PipelineStage, TaskType, InfluencerPlatform } from '../influencers/types';
-import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from '../influencers/tenantStorage';
+import type { PipelineJob, JobStage, TaskType, InfluencerPlatform } from './types';
+import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from './tenantStorage';
+import { JOB_STAGES } from '../production/jobStages';
 
 const SUFFIX = 'pipelineJobs';
 
@@ -41,8 +42,9 @@ export const createPipelineJob = (params: {
     type: params.type,
     brief: params.brief,
     studyUrl: params.studyUrl,
-    stage: 'queued',
-    logs: [`[${now}] Job queued`],
+    stage: 'connect',
+    logs: [`[${now}] Production job created`],
+    stageHistory: [{ stage: 'connect', status: 'active', at: now, note: 'Job queued' }],
     createdAt: now,
     updatedAt: now,
   };
@@ -65,15 +67,8 @@ export const updatePipelineJob = (
   return list[idx];
 };
 
-export const advancePipelineStage = (id: string, stage: PipelineStage, log?: string): void => {
+export const advancePipelineStage = (id: string, stage: JobStage, log?: string): void => {
   updatePipelineJob(id, { stage }, log ?? `Stage → ${stage}`);
 };
 
-export const PIPELINE_STAGES: PipelineStage[] = [
-  'investigate',
-  'dossier',
-  'generate',
-  'review',
-  'schedule',
-  'done',
-];
+export const PIPELINE_STAGES = JOB_STAGES;
