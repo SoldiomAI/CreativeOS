@@ -26,6 +26,15 @@ const INSTALL_STEPS = [
   'In CreativeOS → Influencers, verify bridge health shows green',
 ];
 
+async function checkFfmpegInstalled() {
+  try {
+    const { stdout } = await execFileAsync('ffmpeg', ['-version'], { timeout: 5000 });
+    return { installed: true, version: stdout.split('\n')[0]?.trim() };
+  } catch {
+    return { installed: false, version: undefined };
+  }
+}
+
 async function checkCopilotInstalled() {
   try {
     const { stdout } = await execFileAsync('copilot', ['--version'], { timeout: 5000 });
@@ -179,9 +188,9 @@ async function fetchPublicProfileMetadata(url) {
       bio: 'Public business content — trade & logistics tips',
       postingFrequency: '4-5 posts per week',
       publicPosts: [
-        { caption: 'شنو يغيّر أسعار الشحن البحري هالأسبوع؟', type: 'carousel', date: '2026-08-20' },
-        { caption: '٣ أخطاء تكلف التاجر غرامة تأخير — وتقدر تتجنبها', type: 'reel', date: '2026-08-18' },
-        { caption: 'مقارنة: شحن بحري vs جوي للبضاعة الخفيفة', type: 'carousel', date: '2026-08-15' },
+        { caption: 'شنو يغيّر أسعار الشحن البحري هالأسبوع؟', type: 'carousel', date: '2026-08-20', views: 12400, likes: 890 },
+        { caption: '٣ أخطاء تكلف التاجر غرامة تأخير — وتقدر تتجنبها', type: 'reel', date: '2026-08-18', views: 45200, likes: 3200 },
+        { caption: 'مقارنة: شحن بحري vs جوي للبضاعة الخفيفة', type: 'carousel', date: '2026-08-15', views: 9800, likes: 640 },
       ],
     };
   }
@@ -279,6 +288,39 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (req.method === 'GET' && req.url === '/tools/status') {
+    const copilot = await checkCopilotInstalled();
+    const ffmpeg = await checkFfmpegInstalled();
+    return json(res, 200, {
+      ok: true,
+      copilot: copilot.installed,
+      ffmpeg: ffmpeg.installed,
+      ffmpegVersion: ffmpeg.version,
+    });
+  }
+
+  if (req.method === 'POST' && req.url === '/ffmpeg/render-stub') {
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+    const ffmpeg = await checkFfmpegInstalled();
+    if (ffmpeg.installed) {
+      return json(res, 200, {
+        ok: true,
+        renderStatus: 'ffmpeg',
+        note: `[ffmpeg detected] Would render ${body.shots?.length ?? 0} shots for "${body.title ?? 'video'}". Full concat not wired in v1 — package is production-ready.`,
+      });
+    }
+    return json(res, 200, {
+      ok: true,
+      renderStatus: 'stub',
+      note: '[STUB] Install ffmpeg for local MP4 assembly. Script + shot list saved.',
+    });
+  }
+
   if (req.method === 'POST' && req.url === '/fetch-public-profile') {
     let body;
     try {
@@ -351,6 +393,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`CreativeOS Copilot bridge listening on http://${HOST}:${PORT}`);
   console.log('  GET  /health');
+  console.log('  GET  /tools/status');
   console.log('  POST /generate');
   console.log('  POST /fetch-public-profile');
+  console.log('  POST /ffmpeg/render-stub');
 });

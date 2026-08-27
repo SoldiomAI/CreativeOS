@@ -73,6 +73,34 @@ const InfPlaybookPanel: React.FC<InfPlaybookPanelProps> = ({ playbook, compact =
             )}
           </div>
 
+          {playbook.successModel && (
+            <div className="bg-gray-950/60 rounded-lg p-3 text-xs">
+              <p className="text-gray-500 mb-1">{t('success.label')}</p>
+              <p className="text-white text-sm leading-relaxed">{playbook.successModel.whyAccountGrew}</p>
+              <p className="text-gray-600 text-[10px] mt-2">{playbook.successModel.disclaimer}</p>
+              {playbook.successModel.signals.slice(0, 4).map((s, i) => (
+                <p key={i} className="text-gray-400 mt-1">
+                  <span className="text-orange-400">{s.type}</span>: {s.value}
+                  {s.publicMetricHint && <span className="text-gray-600"> ({s.publicMetricHint})</span>}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {playbook.nextViralitySteps && playbook.nextViralitySteps.length > 0 && (
+            <div className="bg-amber-950/20 border border-amber-900/30 rounded-lg p-3 text-xs">
+              <p className="text-amber-400 mb-2">{t('virality.label')}</p>
+              {playbook.nextViralitySteps.map((v, i) => (
+                <div key={i} className="border-t border-amber-900/20 pt-2 mt-2 first:border-0 first:pt-0 first:mt-0">
+                  <p className="text-white font-medium">{v.format} · {v.hook}</p>
+                  <p className="text-gray-400">{v.topicAngle}</p>
+                  <p className="text-gray-600 text-[10px]">{v.rationale}</p>
+                  <p className="text-amber-600/80 text-[10px]">{t('virality.disclaimer')}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
           {playbook.fourWeekPlan.length > 0 && (
             <div className="bg-gray-950/60 rounded-lg p-3">
               <p className="text-gray-500 text-xs mb-2">{t('playbook.fourWeek')}</p>

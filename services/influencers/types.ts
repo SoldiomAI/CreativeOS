@@ -72,6 +72,73 @@ export interface FormatMixDetail {
   youtubeLong: string;
 }
 
+/** Public-metrics correlation — not causation */
+export interface SuccessSignal {
+  type: 'format' | 'hook' | 'hashtag' | 'cadence' | 'topic';
+  value: string;
+  publicMetricHint?: string;
+  correlationNote: string;
+}
+
+export interface SuccessModel {
+  whyAccountGrew: string;
+  signals: SuccessSignal[];
+  topFormats: string[];
+  topHooks: string[];
+  disclaimer: 'public data only — correlation not causation';
+}
+
+/** Predicted next move — labeled prediction, not guarantee */
+export interface ViralityPrediction {
+  format: string;
+  topicAngle: string;
+  hook: string;
+  rationale: string;
+  label: 'prediction — not a guarantee';
+}
+
+export type ToolKind = 'cli' | 'mcp';
+
+export interface ProductionTool {
+  id: string;
+  name: string;
+  kind: ToolKind;
+  alsoAvailableAs?: ToolKind;
+  purpose: string;
+  limits: string[];
+  costLatencyHint: string;
+  whenToUse: string;
+  pipelineOrder: number;
+  pipelineStage: string;
+}
+
+export interface OrchestratorStepResult {
+  step: string;
+  toolId: string;
+  status: 'done' | 'skipped' | 'failed' | 'stub';
+  note?: string;
+}
+
+export interface GapProposal {
+  id: string;
+  missingCapability: string;
+  recommendation: ToolKind;
+  alsoAvailableAs?: ToolKind;
+  reason: string;
+  plugInHint: string;
+  connectorSpecPath?: string;
+  status: 'proposed' | 'accepted' | 'dismissed';
+  createdAt: string;
+}
+
+export interface VideoShot {
+  id: string;
+  durationSec: number;
+  visual: string;
+  onScreenText: string;
+  voiceover: string;
+}
+
 /** Full organic growth playbook — extends style dossier with hashtag packs + 4-week plan */
 export interface GrowthPlaybook extends StyleDossier {
   playbookType: 'growth playbook';
@@ -86,6 +153,8 @@ export interface GrowthPlaybook extends StyleDossier {
   organicRules: string[];
   commentHabits: string[];
   fourWeekPlan: WeekPlan[];
+  successModel?: SuccessModel;
+  nextViralitySteps?: ViralityPrediction[];
   appliedAt?: string;
 }
 
@@ -143,9 +212,12 @@ export interface ProductionTask {
   pipelineStage?: PipelineStage;
   jobId?: string;
   sourceId?: string;
-  result?: CarouselResult | YouTubeResult;
+  result?: CarouselResult | YouTubeResult | VideoProductionResult;
   error?: string;
   generatedBy?: 'copilot' | 'fallback';
+  gapProposals?: GapProposal[];
+  orchestratorLog?: OrchestratorStepResult[];
+  toolsUsed?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -163,6 +235,8 @@ export interface PipelineJob {
   studyUrl?: string;
   error?: string;
   logs: string[];
+  gapProposals?: GapProposal[];
+  orchestratorLog?: OrchestratorStepResult[];
   createdAt: string;
   updatedAt: string;
 }
@@ -194,6 +268,17 @@ export interface YouTubeResult {
   description: string;
   isShort: boolean;
   tags: string[];
+}
+
+export interface VideoProductionResult extends YouTubeResult {
+  shotList: VideoShot[];
+  voiceoverText: string;
+  onScreenText: string[];
+  hashtags: string[];
+  thumbnailTitle: string;
+  renderStatus: 'stub' | 'ffmpeg' | 'none';
+  renderNote?: string;
+  viralityPredictionUsed?: ViralityPrediction;
 }
 
 export interface NewsSource {
@@ -254,6 +339,13 @@ export interface PublicProfileFetchResult {
   error?: string;
   /** Public metadata only */
   bio?: string;
-  publicPosts?: Array<{ caption?: string; type?: string; date?: string; time?: string }>;
+  publicPosts?: Array<{
+    caption?: string;
+    type?: string;
+    date?: string;
+    time?: string;
+    views?: number;
+    likes?: number;
+  }>;
   postingFrequency?: string;
 }

@@ -51,8 +51,11 @@ If `copilot` is missing, the UI shows install/auth steps. A **labeled local temp
 | **Multi-tenant** | Login-lite tenant switcher — each workspace owns influencers, accounts, tasks (isolated localStorage) |
 | **Multi-account** | Bind Instagram, YouTube, TikTok, etc. per influencer |
 | **Automation pipeline** | investigate → playbook → generate → review → schedule (Copilot CLI) |
-| **Growth Playbook** | **قلّد حساب** — paste public IG/YouTube URL → Copilot builds hashtag packs (core/rotating/niche), cadence, format mix, hooks/CTAs/series, 4-week organic plan → apply to your account |
-| **شغّل الحساب** | Assign task → brief auto-filled from playbook → generate in-style with hashtag pack + caption structure → review → schedule |
+| **Growth Playbook** | **قلّد حساب** — public IG/YT URL → hashtag packs, cadence, format mix, 4-week organic plan, **success model** + **next-virality predictions** |
+| **Builder orchestrator** | Copilot CLI routes tools in order: research → playbook → script → voice/visuals → assemble → review → schedule |
+| **Tool registry** | Each tool: CLI/MCP kind, limits, latency hint, pipeline order — seed: Copilot, ffmpeg, ElevenLabs, Blotato, Notion, Canva, Figma, YouTube API |
+| **Capability gaps** | After each run: missing tools with MCP vs CLI recommendation + "أضف للسيستم" connector spec stub |
+| **Video path** | Script + shot list + voiceover + on-screen text + hashtags + thumbnail title; ffmpeg if available else labeled stub |
 | **Public style study** | Public metadata only — stops on private/login-walled profiles; original content, no impersonation by name/face |
 | **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
 | **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |

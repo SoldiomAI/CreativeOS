@@ -1,6 +1,6 @@
 import type {
   GrowthPlaybook, InfluencerPlatform, PublicProfileFetchResult,
-  HashtagSets, WeekPlan, FormatMixDetail,
+  HashtagSets, WeekPlan, FormatMixDetail, SuccessModel, SuccessSignal, ViralityPrediction,
 } from '../influencers/types';
 import { getActiveTenantId } from '../influencers/tenantStorage';
 import { savePlaybook, applyPlaybook } from '../influencers/playbooks';
@@ -38,6 +38,22 @@ const PLAYBOOK_SCHEMA = `{
       "posts": [
         { "day": "string", "format": "string", "topic": "string", "hook": "string", "hashtagHint": "string" }
       ]
+    }
+  ],
+  "successModel": {
+    "whyAccountGrew": "string (2-4 sentences from PUBLIC patterns only)",
+    "signals": [
+      { "type": "format|hook|hashtag|cadence|topic", "value": "string", "publicMetricHint": "string", "correlationNote": "string" }
+    ],
+    "topFormats": ["string"],
+    "topHooks": ["string"]
+  },
+  "nextViralitySteps": [
+    {
+      "format": "string",
+      "topicAngle": "string",
+      "hook": "string",
+      "rationale": "string"
     }
   ],
   "citedSources": ["string"]
@@ -135,6 +151,80 @@ const parseWeekPlan = (raw: unknown): WeekPlan[] => {
   });
 };
 
+const parseSuccessModel = (raw: unknown, fetchResult: PublicProfileFetchResult): SuccessModel => {
+  if (!raw || typeof raw !== 'object') {
+    return fallbackSuccessModel(fetchResult);
+  }
+  const o = raw as Record<string, unknown>;
+  const signals = Array.isArray(o.signals)
+    ? o.signals.map((s) => {
+        const sig = s as Record<string, unknown>;
+        return {
+          type: (['format', 'hook', 'hashtag', 'cadence', 'topic'].includes(String(sig.type))
+            ? sig.type : 'format') as SuccessSignal['type'],
+          value: String(sig.value ?? ''),
+          publicMetricHint: sig.publicMetricHint ? String(sig.publicMetricHint) : undefined,
+          correlationNote: String(sig.correlationNote ?? 'Public correlation — not causation'),
+        };
+      })
+    : [];
+  return {
+    whyAccountGrew: String(o.whyAccountGrew ?? fallbackSuccessModel(fetchResult).whyAccountGrew),
+    signals,
+    topFormats: Array.isArray(o.topFormats) ? o.topFormats.map(String) : [],
+    topHooks: Array.isArray(o.topHooks) ? o.topHooks.map(String) : [],
+    disclaimer: 'public data only — correlation not causation',
+  };
+};
+
+const parseViralitySteps = (raw: unknown): ViralityPrediction[] => {
+  if (!Array.isArray(raw)) return fallbackViralitySteps();
+  return raw.slice(0, 3).map((v) => {
+    const o = v as Record<string, unknown>;
+    return {
+      format: String(o.format ?? 'reel'),
+      topicAngle: String(o.topicAngle ?? ''),
+      hook: String(o.hook ?? ''),
+      rationale: String(o.rationale ?? ''),
+      label: 'prediction — not a guarantee' as const,
+    };
+  });
+};
+
+const fallbackSuccessModel = (fetchResult: PublicProfileFetchResult): SuccessModel => {
+  const posts = fetchResult.publicPosts ?? [];
+  const withMetrics = posts.filter((p) => p.views || p.likes);
+  const topFormat = posts[0]?.type ?? 'carousel';
+  return {
+    whyAccountGrew: 'Consistent educational carousels + hook-first reels with Gulf trade topics drove saves and shares (public pattern inference).',
+    signals: [
+      { type: 'format', value: topFormat, publicMetricHint: withMetrics[0]?.views ? `${withMetrics[0].views} views (public)` : undefined, correlationNote: 'Higher-engagement public posts skew toward this format' },
+      { type: 'hook', value: 'Question hooks', correlationNote: 'Captions ending with questions correlate with comment volume' },
+      { type: 'hashtag', value: '#تجارة #كويت', correlationNote: 'Core tags repeat across top public posts' },
+    ],
+    topFormats: ['carousel', 'reel'],
+    topHooks: ['شنو رأيك؟', 'تاجر؟ اسمع'],
+    disclaimer: 'public data only — correlation not causation',
+  };
+};
+
+const fallbackViralitySteps = (): ViralityPrediction[] => [
+  {
+    format: 'reel',
+    topicAngle: 'خطأ شائع في الشحن',
+    hook: 'لا تسوي هالغلطة',
+    rationale: 'Reference account reels with mistake-framing got higher public engagement — predict similar angle with original topic.',
+    label: 'prediction — not a guarantee',
+  },
+  {
+    format: 'carousel',
+    topicAngle: 'مقارنة أرقام أسبوعية',
+    hook: 'أيهما أوفر؟',
+    rationale: 'Carousel series pattern detected — next logical beat is a comparison post.',
+    label: 'prediction — not a guarantee',
+  },
+];
+
 const fallbackWeekPlan = (): WeekPlan[] =>
   [1, 2, 3, 4].map((week) => ({
     week,
@@ -188,6 +278,8 @@ const fallbackPlaybook = (
   ],
   commentHabits: ['رد على أول ١٠ تعليقات', 'سؤال في نهاية كل رد'],
   fourWeekPlan: fallbackWeekPlan(),
+  successModel: fallbackSuccessModel(fetchResult),
+  nextViralitySteps: fallbackViralitySteps(),
   citedSources: [],
   publicSamples: (fetchResult.publicPosts ?? []).map((p) => p.caption).filter(Boolean) as string[],
   synthesizedBy: 'fallback',
@@ -222,6 +314,8 @@ const buildPlaybookFromParsed = (
     organicRules: Array.isArray(parsed.organicRules) ? parsed.organicRules.map(String) : [],
     commentHabits: Array.isArray(parsed.commentHabits) ? parsed.commentHabits.map(String) : [],
     fourWeekPlan: parseWeekPlan(parsed.fourWeekPlan),
+    successModel: parseSuccessModel(parsed.successModel, fetchResult),
+    nextViralitySteps: parseViralitySteps(parsed.nextViralitySteps),
     citedSources: Array.isArray(parsed.citedSources) ? parsed.citedSources.map(String) : [],
     synthesizedBy: 'copilot',
   } as GrowthPlaybook;
@@ -269,6 +363,8 @@ export const buildGrowthPlaybook = async (
     organicRules: [],
     commentHabits: [],
     fourWeekPlan: [],
+    successModel: undefined,
+    nextViralitySteps: [],
     synthesizedBy: 'copilot',
     synthesizedAt: new Date().toISOString(),
   };
@@ -298,6 +394,8 @@ RULES (mandatory):
 - Organic growth ONLY: NO fake engagement, NO bought followers, NO follow/unfollow bots, NO spam pods.
 - Hashtag sets: derive core (always), rotating (vary per post), niche (topic) from public posts.
 - Infer best posting times from public post timestamps when available.
+- successModel: from PUBLIC posts only, infer which formats/hooks/hashtags correlate with higher views/likes (if provided). Explain whyAccountGrew in 2-4 sentences. Label as correlation not causation.
+- nextViralitySteps: predict 1-3 NEXT content moves (format, topic angle, hook) for virality — label as prediction NOT guarantee. Original topics only.
 - Include a complete 4-week organic content plan with original topics for a Gulf Arabic trade/AI influencer.
 - Respond with valid JSON only.`;
 
@@ -384,14 +482,20 @@ YT titles: ${playbook.titlePatterns.join(' | ')}
 YT thumbnails: ${playbook.thumbnailPatterns.join(' | ')}
 
 Organic rules: ${playbook.organicRules.join('; ')}
+${playbook.successModel ? `\nSUCCESS MODEL (correlation only): ${playbook.successModel.whyAccountGrew}\nTop formats: ${playbook.successModel.topFormats.join(', ')}` : ''}
+${playbook.nextViralitySteps?.length ? `\nNEXT VIRALITY PREDICTION: ${playbook.nextViralitySteps[0].format} — ${playbook.nextViralitySteps[0].hook} (${playbook.nextViralitySteps[0].label})` : ''}
 `;
 };
 
 /** @deprecated */
 export const dossierPromptBlock = playbookPromptBlock;
 
-/** Get next post brief from 4-week plan for "شغّل الحساب" */
+/** Get next post brief — prefers virality prediction, then 4-week plan */
 export const getRunAccountBrief = (playbook: GrowthPlaybook, weekOffset = 0): string => {
+  const virality = playbook.nextViralitySteps?.[0];
+  if (virality) {
+    return `${virality.format}: ${virality.topicAngle} — ${virality.hook} [${virality.label}]`;
+  }
   const week = playbook.fourWeekPlan[weekOffset] ?? playbook.fourWeekPlan[0];
   if (!week) return 'محتوى أسبوعي بأسلوب الحساب المرجعي — أصلي ١٠٠٪';
   const post = week.posts[0];

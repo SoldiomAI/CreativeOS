@@ -105,7 +105,7 @@ export const deleteTask = (id: string): void => {
 export const tasksByReviewColumn = (
   column: 'all' | 'review' | 'scheduled' | 'published'
 ): ProductionTask[] => {
-  const all = listTasks().filter((t) => t.type === 'carousel' && t.result);
+  const all = listTasks().filter((t) => t.result);
   switch (column) {
     case 'review':
       return all.filter((t) => t.status === 'review' || t.status === 'queued' || t.status === 'generating');

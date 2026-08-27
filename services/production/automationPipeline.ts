@@ -6,9 +6,9 @@ import {
   createPipelineJob, updatePipelineJob, advancePipelineStage, getPipelineJob,
 } from '../influencers/pipeline';
 import { createTask, updateTask, getTask } from '../influencers/tasks';
-import { generateCarousel, generateYouTube } from './carouselFactory';
 import { buildGrowthPlaybook } from './styleStudy';
 import { scheduleToBlotato } from './blotato';
+import { runProductionOrchestrator } from './orchestrator';
 
 export interface RunPipelineParams {
   influencerId: string;
@@ -26,8 +26,8 @@ export interface RunPipelineResult {
 }
 
 /**
- * Automation pipeline: investigate → dossier → generate in-character → review → schedule
- * Scoped: tenant → influencer → account → platform
+ * Automation pipeline: investigate → playbook → orchestrated generate → review → schedule
+ * Copilot CLI routes tools; gap report proposes MCP vs CLI after each run.
  */
 export const runAutomationPipeline = async (
   params: RunPipelineParams
@@ -48,7 +48,6 @@ export const runAutomationPipeline = async (
   });
 
   try {
-    // Stage 1: investigate (optional public profile study)
     if (params.studyUrl) {
       advancePipelineStage(job.id, 'investigate', `Studying public profile: ${params.studyUrl}`);
       const study = await buildGrowthPlaybook(params.influencerId, params.studyUrl, params.accountId);
@@ -56,16 +55,19 @@ export const runAutomationPipeline = async (
         updatePipelineJob(job.id, { stage: 'failed', error: study.error });
         return { job: getPipelineJob(job.id)!, error: study.error };
       }
-      advancePipelineStage(job.id, 'dossier', 'Growth playbook attached');
+      advancePipelineStage(job.id, 'dossier', 'Growth playbook + success model attached');
     } else {
       advancePipelineStage(job.id, 'dossier', 'Using existing growth playbook if any');
       const existing = resolvePlaybookForGeneration(params.influencerId, params.accountId);
       if (existing) {
         advancePipelineStage(job.id, 'dossier', `Loaded playbook from ${existing.sourceUrl}`);
+        if (existing.nextViralitySteps?.[0]) {
+          advancePipelineStage(job.id, 'dossier', `Next-step prediction: ${existing.nextViralitySteps[0].format}`);
+        }
       }
     }
 
-    advancePipelineStage(job.id, 'generate', 'Copilot CLI generating content');
+    advancePipelineStage(job.id, 'generate', 'Orchestrator running tool pipeline (Copilot brain)');
     const task = createTask({
       influencerId: params.influencerId,
       accountId: params.accountId,
@@ -80,34 +82,33 @@ export const runAutomationPipeline = async (
 
     const playbook = resolvePlaybookForGeneration(params.influencerId, params.accountId);
 
-    if (params.type === 'carousel') {
-      const { result, source, error } = await generateCarousel(
-        persona, params.brief, undefined, playbook, params.accountId
-      );
-      updateTask(task.id, {
-        result,
-        status: 'review',
-        pipelineStage: 'review',
-        generatedBy: source,
-        error,
-      });
-    } else {
-      const isShort = params.type === 'short';
-      const { result, source, error } = await generateYouTube(
-        persona, params.brief, isShort, playbook, params.accountId
-      );
-      updateTask(task.id, {
-        result,
-        status: 'review',
-        pipelineStage: 'review',
-        generatedBy: source,
-        error,
-      });
-    }
+    const orchestrated = await runProductionOrchestrator({
+      persona,
+      brief: params.brief,
+      taskType: params.type,
+      accountId: params.accountId,
+      platform: account.platform,
+      playbook,
+    });
 
-    advancePipelineStage(job.id, 'review', 'Content ready for review board');
+    updateTask(task.id, {
+      result: orchestrated.result,
+      status: 'review',
+      pipelineStage: 'review',
+      generatedBy: orchestrated.source,
+      error: orchestrated.error,
+      orchestratorLog: orchestrated.orchestratorLog,
+      toolsUsed: orchestrated.toolsUsed,
+      gapProposals: orchestrated.gapProposals,
+    });
 
-    // Stage 3: optional auto-schedule stub
+    updatePipelineJob(job.id, {
+      orchestratorLog: orchestrated.orchestratorLog,
+      gapProposals: orchestrated.gapProposals,
+    });
+
+    advancePipelineStage(job.id, 'review', `Content ready — ${orchestrated.gapProposals.length} capability gap(s) proposed`);
+
     if (params.autoSchedule && params.type === 'carousel') {
       const t = getTask(task.id);
       const caption = t?.result && 'caption' in t.result ? t.result.caption : params.brief;
