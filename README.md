@@ -48,6 +48,10 @@ If `copilot` is missing, the UI shows install/auth steps. A **labeled local temp
 
 | Feature | Description |
 | --- | --- |
+| **Multi-tenant** | Login-lite tenant switcher — each workspace owns influencers, accounts, tasks (isolated localStorage) |
+| **Multi-account** | Bind Instagram, YouTube, TikTok, etc. per influencer |
+| **Automation pipeline** | investigate → dossier → generate → review → schedule (Copilot CLI) |
+| **Public style study** | Paste public profile URL → style dossier (labeled "public content pattern study") — no private/login bypass |
 | **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
 | **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |
 | **Instagram factory** | 6–7 slide carousels, Gulf dialect caption, slide editor + live preview |

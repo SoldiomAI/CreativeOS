@@ -1,7 +1,6 @@
 import type { NewsSource, TrendItem } from '../influencers/types';
+import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from '../influencers/tenantStorage';
 
-const LS_SOURCES = 'creativeos.newsSources';
-const LS_TRENDS = 'creativeos.trendRadar';
 const LS_SOURCES_VER = 'creativeos.newsSources.v2';
 
 const emit = (): void => {
@@ -9,24 +8,21 @@ const emit = (): void => {
 };
 
 export const listSources = (): NewsSource[] => {
+  ensureTenantContext();
+  const tenantId = getActiveTenantId();
   try {
     const ver = localStorage.getItem(LS_SOURCES_VER);
-    if (ver !== '2') {
-      localStorage.removeItem(LS_SOURCES);
-      localStorage.setItem(LS_SOURCES_VER, '2');
-    }
-    const raw = localStorage.getItem(LS_SOURCES);
-    if (!raw) return getSeedSources();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return getSeedSources();
-    return parsed as NewsSource[];
+    if (ver !== '2') localStorage.removeItem(`creativeos.t.${tenantId}.sources`);
+    const raw = readTenantJson<NewsSource[]>('sources', []);
+    if (raw.length === 0) return getSeedSources();
+    return raw.filter((s) => !s.tenantId || s.tenantId === tenantId);
   } catch {
     return getSeedSources();
   }
 };
 
 const persistSources = (list: NewsSource[]): void => {
-  localStorage.setItem(LS_SOURCES, JSON.stringify(list));
+  writeTenantJson('sources', list);
   emit();
 };
 
@@ -81,18 +77,14 @@ export const fetchAllSources = async (): Promise<NewsSource[]> => {
 
 export const listTrends = (): TrendItem[] => {
   try {
-    const raw = localStorage.getItem(LS_TRENDS);
-    if (!raw) return getSeedTrends();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return getSeedTrends();
-    return parsed as TrendItem[];
+    return readTenantJson<TrendItem[]>('trends', getSeedTrends());
   } catch {
     return getSeedTrends();
   }
 };
 
 export const saveTrends = (trends: TrendItem[]): void => {
-  localStorage.setItem(LS_TRENDS, JSON.stringify(trends));
+  writeTenantJson('trends', trends);
   emit();
 };
 
@@ -104,9 +96,11 @@ export const refreshTrendRadar = async (): Promise<TrendItem[]> => {
 };
 
 function getSeedSources(): NewsSource[] {
+  const tenantId = getActiveTenantId();
   const seeds: NewsSource[] = [
     {
       id: 'src-tradewire',
+      tenantId,
       name: 'TradeWire Gulf',
       url: 'https://tradewire.example/gulf',
       tags: ['Instagram', 'صناعة المحتوى', 'تجارة'],
@@ -136,7 +130,8 @@ function getSeedSources(): NewsSource[] {
       tags: ['Instagram', 'تجارة'],
     },
   ];
-  localStorage.setItem(LS_SOURCES, JSON.stringify(seeds));
+  persistSources(seeds);
+  localStorage.setItem(LS_SOURCES_VER, '2');
   return seeds;
 }
 

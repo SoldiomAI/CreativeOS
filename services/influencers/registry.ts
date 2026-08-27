@@ -1,27 +1,31 @@
 import type { InfluencerPersona, InfluencerPlatform, InfluencerStatus } from './types';
+import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from './tenantStorage';
 
-const LS_INFLUENCERS = 'creativeos.influencers';
+const SUFFIX = 'influencers';
 
 const emit = (): void => {
   window.dispatchEvent(new CustomEvent('creativeos:influencers-changed'));
 };
 
 export const listInfluencers = (): InfluencerPersona[] => {
-  try {
-    const raw = localStorage.getItem(LS_INFLUENCERS);
-    if (!raw) return getSeedInfluencers();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return getSeedInfluencers();
-    return parsed as InfluencerPersona[];
-  } catch {
-    return getSeedInfluencers();
-  }
+  ensureTenantContext();
+  const tenantId = getActiveTenantId();
+  const raw = readTenantJson<InfluencerPersona[]>(SUFFIX, []);
+  const scoped = raw.filter((i) => i.tenantId === tenantId);
+  if (scoped.length === 0) return seedInfluencers(tenantId);
+  return scoped.map(normalizeInfluencer);
 };
 
 const persist = (list: InfluencerPersona[]): void => {
-  localStorage.setItem(LS_INFLUENCERS, JSON.stringify(list));
+  writeTenantJson(SUFFIX, list);
   emit();
 };
+
+const normalizeInfluencer = (p: InfluencerPersona): InfluencerPersona => ({
+  ...p,
+  accountIds: p.accountIds ?? [],
+  tenantId: p.tenantId ?? getActiveTenantId(),
+});
 
 export const getInfluencer = (id: string): InfluencerPersona | undefined =>
   listInfluencers().find((i) => i.id === id);
@@ -29,7 +33,7 @@ export const getInfluencer = (id: string): InfluencerPersona | undefined =>
 export const saveInfluencer = (persona: InfluencerPersona): InfluencerPersona => {
   const list = listInfluencers();
   const idx = list.findIndex((i) => i.id === persona.id);
-  const updated = { ...persona, updatedAt: new Date().toISOString() };
+  const updated = normalizeInfluencer({ ...persona, updatedAt: new Date().toISOString() });
   if (idx >= 0) list[idx] = updated;
   else list.push(updated);
   persist(list);
@@ -38,11 +42,12 @@ export const saveInfluencer = (persona: InfluencerPersona): InfluencerPersona =>
 
 export const createInfluencer = (
   partial: Pick<InfluencerPersona, 'name' | 'bio' | 'visualVibe' | 'platforms'> &
-    Partial<Omit<InfluencerPersona, 'id' | 'createdAt' | 'updatedAt' | 'name' | 'bio' | 'visualVibe' | 'platforms'>>
+    Partial<Omit<InfluencerPersona, 'id' | 'createdAt' | 'updatedAt' | 'name' | 'bio' | 'visualVibe' | 'platforms' | 'tenantId'>>
 ): InfluencerPersona => {
   const now = new Date().toISOString();
   const persona: InfluencerPersona = {
     id: crypto.randomUUID?.() ?? `inf-${Date.now()}`,
+    tenantId: getActiveTenantId(),
     name: partial.name,
     bio: partial.bio,
     visualVibe: partial.visualVibe,
@@ -52,12 +57,20 @@ export const createInfluencer = (
     dos: partial.dos ?? [],
     donts: partial.donts ?? [],
     platforms: partial.platforms,
+    accountIds: partial.accountIds ?? [],
+    styleDossierId: partial.styleDossierId,
     status: partial.status ?? 'active',
     avatarColor: partial.avatarColor ?? pickColor(),
     createdAt: now,
     updatedAt: now,
   };
   return saveInfluencer(persona);
+};
+
+export const attachDossierToInfluencer = (influencerId: string, dossierId: string): void => {
+  const inf = getInfluencer(influencerId);
+  if (!inf) return;
+  saveInfluencer({ ...inf, styleDossierId: dossierId });
 };
 
 export const deleteInfluencer = (id: string): void => {
@@ -69,12 +82,12 @@ const pickColor = (): string => {
   return colors[Math.floor(Math.random() * colors.length)];
 };
 
-/** Original demo personas — not based on real people */
-function getSeedInfluencers(): InfluencerPersona[] {
+function seedInfluencers(tenantId: string): InfluencerPersona[] {
   const now = new Date().toISOString();
   const seeds: InfluencerPersona[] = [
     {
-      id: 'inf-sara-trade',
+      id: `inf-sara-${tenantId.slice(-6)}`,
+      tenantId,
       name: 'سارة التجارية',
       bio: 'خبيرة تجارة إقليمية — تشرح الأسواق والفرص للتجار الخليجيين بلغة بسيطة.',
       visualVibe: 'داكن + برتقالي — بطاقات نظيفة، أيقونات تجارية',
@@ -84,13 +97,15 @@ function getSeedInfluencers(): InfluencerPersona[] {
       dos: ['استخدم أرقام حقيقية', 'اختصر الجمل', 'ختم بسؤال'],
       donts: ['لا تذكر أسماء حقيقية', 'لا FOMO مبالغ', 'لا MSA رسمي'],
       platforms: ['instagram', 'youtube'] as InfluencerPlatform[],
+      accountIds: [],
       status: 'active' as InfluencerStatus,
       avatarColor: '#f97316',
       createdAt: now,
       updatedAt: now,
     },
     {
-      id: 'inf-nasser-tech',
+      id: `inf-nasser-${tenantId.slice(-6)}`,
+      tenantId,
       name: 'ناصر التقني',
       bio: 'يترجم أدوات الذكاء الاصطناعي للأعمال — فيديوهات قصيرة + كاروسيلات تعليمية.',
       visualVibe: 'سايبربunk خفيف — خطوط monospace، لمسات برتقالية',
@@ -100,12 +115,13 @@ function getSeedInfluencers(): InfluencerPersona[] {
       dos: ['مثال عملي واحد', 'CTA واضح', 'لهجة محلية'],
       donts: ['لا jargon بدون شرح', 'لا وعود مبالغ فيها'],
       platforms: ['instagram', 'youtube', 'tiktok'] as InfluencerPlatform[],
+      accountIds: [],
       status: 'active' as InfluencerStatus,
       avatarColor: '#fb923c',
       createdAt: now,
       updatedAt: now,
     },
   ];
-  localStorage.setItem(LS_INFLUENCERS, JSON.stringify(seeds));
+  persist(seeds);
   return seeds;
 }

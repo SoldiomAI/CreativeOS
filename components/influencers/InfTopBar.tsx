@@ -1,6 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../i18n';
 import type { ReviewColumn } from '../../services/influencers/types';
+import InfTenantSwitcher from './InfTenantSwitcher';
 
 export type InfView =
   | 'board'
@@ -18,10 +19,11 @@ interface InfTopBarProps {
   copilotOk: boolean;
   onView: (v: InfView) => void;
   onReviewCol: (c: ReviewColumn) => void;
+  onTenantSwitch: () => void;
 }
 
 const InfTopBar: React.FC<InfTopBarProps> = ({
-  view, reviewCol, counts, copilotOk, onView, onReviewCol,
+  view, reviewCol, counts, copilotOk, onView, onReviewCol, onTenantSwitch,
 }) => {
   const { t } = useI18n();
 
@@ -36,7 +38,6 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
 
   return (
     <header className="shrink-0 space-y-3">
-      {/* Brand row */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg shadow-orange-900/30">
@@ -49,6 +50,7 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <InfTenantSwitcher onSwitch={onTenantSwitch} />
           <span className={`px-3 py-1 rounded-full text-xs font-mono border ${
             copilotOk
               ? 'bg-orange-900/30 text-orange-300 border-orange-800/60'
@@ -65,8 +67,7 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
         </div>
       </div>
 
-      {/* Primary nav pills — prototype order RTL */}
-      <nav className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
+      <nav className="flex gap-2 overflow-x-auto pb-1">
         {([
           ['all', t('inf.review.all'), counts.all],
           ['review', t('inf.review.pending'), counts.review],
@@ -91,11 +92,7 @@ const InfTopBar: React.FC<InfTopBarProps> = ({
           ['radar', t('inf.nav.radar')],
           ['numbers', t('inf.nav.analytics')],
         ] as const).map(([v, label]) => (
-          <button
-            key={v}
-            onClick={() => onView(v)}
-            className={pill(view === v, view === v)}
-          >
+          <button key={v} onClick={() => onView(v)} className={pill(view === v, view === v)}>
             {label}
           </button>
         ))}

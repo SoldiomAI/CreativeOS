@@ -1,6 +1,9 @@
 import type { InfluencerPersona } from '../influencers/types';
 import type { CarouselResult, CarouselSlide, YouTubeResult } from '../influencers/types';
+import type { StyleDossier } from '../influencers/types';
+import { getActiveDossierForInfluencer, getDossier } from '../influencers/dossiers';
 import { applyDialect, dialectPromptBlock, getDialectTable } from './bannedWords';
+import { dossierPromptBlock } from './styleStudy';
 import { generateWithCopilot, type CopilotGenerateResponse } from './copilotClient';
 
 const CAROUSEL_SCHEMA = `{
@@ -27,9 +30,14 @@ const YOUTUBE_SCHEMA = `{
   "tags": ["string"]
 }`;
 
-export const buildPersonaSystemPrompt = (persona: InfluencerPersona): string => {
+export const buildPersonaSystemPrompt = (
+  persona: InfluencerPersona,
+  dossier?: StyleDossier | null
+): string => {
   const dialectRules = dialectPromptBlock(getDialectTable());
   const personaBanned = persona.bannedWords.map((w) => `- NEVER use: "${w}"`).join('\n');
+  const resolvedDossier = dossier
+    ?? (persona.styleDossierId ? getDossier(persona.styleDossierId) : getActiveDossierForInfluencer(persona.id));
 
   return `You are ${persona.name}, an AI social influencer in CreativeOS.
 Bio: ${persona.bio}
@@ -46,6 +54,7 @@ ${persona.hooks.map((h) => `- ${h}`).join('\n')}
 GULF DIALECT TABLE (mandatory replacements):
 ${dialectRules}
 ${personaBanned ? `\nPersona-specific banned words:\n${personaBanned}` : ''}
+${resolvedDossier ? dossierPromptBlock(resolvedDossier) : ''}
 
 Respond ONLY with valid JSON matching the requested schema. No markdown fences.`;
 };
@@ -123,7 +132,8 @@ export const generateCarouselFallback = (
 export const generateCarousel = async (
   persona: InfluencerPersona,
   brief: string,
-  sourceHeadline?: string
+  sourceHeadline?: string,
+  dossier?: StyleDossier | null
 ): Promise<{ result: CarouselResult; source: 'copilot' | 'fallback'; error?: string }> => {
   const context = sourceHeadline ? `\nNews context: ${sourceHeadline}` : '';
   const userPrompt = `Create a 6-7 slide Instagram carousel about: ${brief}${context}
@@ -138,7 +148,7 @@ Requirements:
 - caption includes hashtags`;
 
   const resp = await generateWithCopilot({
-    systemPrompt: buildPersonaSystemPrompt(persona),
+    systemPrompt: buildPersonaSystemPrompt(persona, dossier),
     userPrompt,
     jsonSchema: CAROUSEL_SCHEMA,
   });
@@ -168,7 +178,8 @@ Requirements:
 export const generateYouTube = async (
   persona: InfluencerPersona,
   brief: string,
-  isShort = true
+  isShort = true,
+  dossier?: StyleDossier | null
 ): Promise<{ result: YouTubeResult; source: 'copilot' | 'fallback'; error?: string }> => {
   const userPrompt = `Create YouTube ${isShort ? 'Short' : 'video'} content about: ${brief}
 
@@ -178,7 +189,7 @@ ${YOUTUBE_SCHEMA}
 Set isShort to ${isShort}. Gulf Arabic script.`;
 
   const resp = await generateWithCopilot({
-    systemPrompt: buildPersonaSystemPrompt(persona),
+    systemPrompt: buildPersonaSystemPrompt(persona, dossier),
     userPrompt,
     jsonSchema: YOUTUBE_SCHEMA,
   });

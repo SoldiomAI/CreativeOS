@@ -1,61 +1,73 @@
-import type { ProductionTask, TaskStatus, TaskType, CarouselResult, YouTubeResult } from './types';
+import type {
+  ProductionTask, TaskStatus, TaskType, CarouselResult, YouTubeResult, PipelineStage,
+} from './types';
+import { ensureTenantContext, readTenantJson, writeTenantJson, getActiveTenantId } from './tenantStorage';
 
-const LS_TASKS = 'creativeos.productionTasks';
+const SUFFIX = 'tasks';
 
 const emit = (): void => {
   window.dispatchEvent(new CustomEvent('creativeos:influencers-changed'));
 };
 
 export const listTasks = (influencerId?: string): ProductionTask[] => {
-  try {
-    const raw = localStorage.getItem(LS_TASKS);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as ProductionTask[];
-    if (!Array.isArray(parsed)) return [];
-    return influencerId ? parsed.filter((t) => t.influencerId === influencerId) : parsed;
-  } catch {
-    return [];
-  }
+  ensureTenantContext();
+  const tenantId = getActiveTenantId();
+  const all = readTenantJson<ProductionTask[]>(SUFFIX, []);
+  return all
+    .filter((t) => t.tenantId === tenantId)
+    .filter((t) => !influencerId || t.influencerId === influencerId);
 };
 
-const persist = (list: ProductionTask[]): void => {
-  localStorage.setItem(LS_TASKS, JSON.stringify(list));
+const persistAll = (tenantTasks: ProductionTask[]): void => {
+  const tenantId = getActiveTenantId();
+  const all = readTenantJson<ProductionTask[]>(SUFFIX, []);
+  const other = all.filter((t) => t.tenantId !== tenantId);
+  writeTenantJson(SUFFIX, [...other, ...tenantTasks]);
   emit();
 };
 
 export const getTask = (id: string): ProductionTask | undefined =>
   listTasks().find((t) => t.id === id);
 
-export const createTask = (
-  influencerId: string,
-  type: TaskType,
-  brief: string,
-  sourceId?: string
-): ProductionTask => {
+export const createTask = (params: {
+  influencerId: string;
+  type: TaskType;
+  brief: string;
+  accountId?: string;
+  platform?: ProductionTask['platform'];
+  sourceId?: string;
+  jobId?: string;
+  pipelineStage?: PipelineStage;
+}): ProductionTask => {
   const now = new Date().toISOString();
   const task: ProductionTask = {
     id: crypto.randomUUID?.() ?? `task-${Date.now()}`,
-    influencerId,
-    type,
-    brief,
+    tenantId: getActiveTenantId(),
+    influencerId: params.influencerId,
+    accountId: params.accountId,
+    platform: params.platform,
+    type: params.type,
+    brief: params.brief,
     status: 'queued',
-    sourceId,
+    pipelineStage: params.pipelineStage ?? 'queued',
+    jobId: params.jobId,
+    sourceId: params.sourceId,
     createdAt: now,
     updatedAt: now,
   };
-  persist([task, ...listTasks()]);
+  persistAll([task, ...listTasks()]);
   return task;
 };
 
 export const updateTask = (
   id: string,
-  patch: Partial<Omit<ProductionTask, 'id' | 'createdAt'>>
+  patch: Partial<Omit<ProductionTask, 'id' | 'createdAt' | 'tenantId'>>
 ): ProductionTask | undefined => {
   const list = listTasks();
   const idx = list.findIndex((t) => t.id === id);
   if (idx < 0) return undefined;
   list[idx] = { ...list[idx], ...patch, updatedAt: new Date().toISOString() };
-  persist(list);
+  persistAll(list);
   return list[idx];
 };
 
@@ -67,14 +79,14 @@ export const saveCarouselResult = (
   result: CarouselResult,
   generatedBy: 'copilot' | 'fallback'
 ): ProductionTask | undefined =>
-  updateTask(id, { result, status: 'review', generatedBy });
+  updateTask(id, { result, status: 'review', pipelineStage: 'review', generatedBy });
 
 export const saveYouTubeResult = (
   id: string,
   result: YouTubeResult,
   generatedBy: 'copilot' | 'fallback'
 ): ProductionTask | undefined =>
-  updateTask(id, { result, status: 'review', generatedBy });
+  updateTask(id, { result, status: 'review', pipelineStage: 'review', generatedBy });
 
 export const updateCarouselSlides = (
   taskId: string,
@@ -87,7 +99,7 @@ export const updateCarouselSlides = (
 };
 
 export const deleteTask = (id: string): void => {
-  persist(listTasks().filter((t) => t.id !== id));
+  persistAll(listTasks().filter((t) => t.id !== id));
 };
 
 export const tasksByReviewColumn = (

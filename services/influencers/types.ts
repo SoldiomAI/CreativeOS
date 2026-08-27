@@ -1,10 +1,54 @@
-/** First-class AI influencer entities in CreativeOS */
+/** Multi-tenant influencer production — scoped data models */
 
 export type InfluencerPlatform = 'instagram' | 'youtube' | 'tiktok' | 'threads' | 'x';
 export type InfluencerStatus = 'active' | 'paused' | 'draft';
 
+export interface Tenant {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface SocialAccount {
+  id: string;
+  tenantId: string;
+  influencerId: string;
+  platform: InfluencerPlatform;
+  handle: string;
+  profileUrl?: string;
+  label?: string;
+  createdAt: string;
+}
+
+/** Public content pattern study — NOT private investigation */
+export interface StyleDossier {
+  id: string;
+  tenantId: string;
+  influencerId: string;
+  sourceUrl: string;
+  platform: InfluencerPlatform;
+  /** Always labeled as public pattern study */
+  studyType: 'public content pattern study';
+  status: 'complete' | 'failed' | 'private' | 'unavailable';
+  error?: string;
+  postingCadence?: string;
+  captionStructure?: string;
+  hooks: string[];
+  hashtags: string[];
+  ctaPatterns: string[];
+  topics: string[];
+  visualPatterns?: string;
+  formatMix?: string;
+  citedSources: string[];
+  /** Public post captions/snippets only — no PII */
+  publicSamples: string[];
+  synthesizedBy: 'copilot' | 'fallback';
+  synthesizedAt: string;
+}
+
 export interface InfluencerPersona {
   id: string;
+  tenantId: string;
   name: string;
   bio: string;
   visualVibe: string;
@@ -13,7 +57,10 @@ export interface InfluencerPersona {
   hooks: string[];
   dos: string[];
   donts: string[];
+  /** Legacy platform list — prefer accountIds */
   platforms: InfluencerPlatform[];
+  accountIds: string[];
+  styleDossierId?: string;
   status: InfluencerStatus;
   avatarColor: string;
   createdAt: string;
@@ -21,18 +68,57 @@ export interface InfluencerPersona {
 }
 
 export type TaskType = 'carousel' | 'short' | 'youtube';
-export type TaskStatus = 'queued' | 'generating' | 'review' | 'scheduled' | 'published' | 'failed';
+
+export type PipelineStage =
+  | 'queued'
+  | 'investigate'
+  | 'dossier'
+  | 'generate'
+  | 'review'
+  | 'schedule'
+  | 'done'
+  | 'failed';
+
+export type TaskStatus =
+  | 'queued'
+  | 'generating'
+  | 'review'
+  | 'scheduled'
+  | 'published'
+  | 'failed';
 
 export interface ProductionTask {
   id: string;
+  tenantId: string;
   influencerId: string;
+  accountId?: string;
+  platform?: InfluencerPlatform;
   type: TaskType;
   brief: string;
   status: TaskStatus;
+  pipelineStage?: PipelineStage;
+  jobId?: string;
   sourceId?: string;
   result?: CarouselResult | YouTubeResult;
   error?: string;
   generatedBy?: 'copilot' | 'fallback';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PipelineJob {
+  id: string;
+  tenantId: string;
+  influencerId: string;
+  accountId: string;
+  platform: InfluencerPlatform;
+  type: TaskType;
+  brief: string;
+  stage: PipelineStage;
+  taskId?: string;
+  studyUrl?: string;
+  error?: string;
+  logs: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -68,6 +154,7 @@ export interface YouTubeResult {
 
 export interface NewsSource {
   id: string;
+  tenantId?: string;
   name: string;
   url: string;
   tags: string[];
@@ -113,4 +200,16 @@ export interface IntegrationSlot {
   label: string;
   connected: boolean;
   note?: string;
+}
+
+export interface PublicProfileFetchResult {
+  ok: boolean;
+  platform?: InfluencerPlatform;
+  handle?: string;
+  isPublic?: boolean;
+  error?: string;
+  /** Public metadata only */
+  bio?: string;
+  publicPosts?: Array<{ caption?: string; type?: string; date?: string }>;
+  postingFrequency?: string;
 }

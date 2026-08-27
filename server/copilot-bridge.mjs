@@ -8,7 +8,7 @@
  * Usage: node server/copilot-bridge.mjs
  * Endpoints:
  *   GET  /health   — check copilot installation
- *   POST /generate — { systemPrompt, userPrompt, jsonSchema? }
+ *   POST /fetch-public-profile — public metadata only (no login bypass)
  */
 
 import http from 'node:http';
@@ -139,6 +139,127 @@ function templateFallback(systemPrompt, userPrompt) {
   };
 }
 
+function detectPlatform(url) {
+  const u = url.toLowerCase();
+  if (u.includes('instagram.com')) return 'instagram';
+  if (u.includes('youtube.com') || u.includes('youtu.be')) return 'youtube';
+  if (u.includes('twitter.com') || u.includes('x.com')) return 'x';
+  if (u.includes('tiktok.com')) return 'tiktok';
+  return null;
+}
+
+function extractHandle(url, platform) {
+  try {
+    const parsed = new URL(url);
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (platform === 'instagram') return parts[0]?.replace('@', '');
+    if (platform === 'youtube') return parts[0] === 'channel' ? parts[1] : parts[0]?.replace('@', '');
+    if (platform === 'x') return parts[0]?.replace('@', '');
+    return parts[0];
+  } catch {
+    return undefined;
+  }
+}
+
+async function fetchPublicProfileMetadata(url) {
+  const platform = detectPlatform(url);
+  if (!platform) {
+    return { ok: false, error: 'Unsupported platform URL. Use public Instagram, YouTube, or X links.' };
+  }
+
+  const handle = extractHandle(url, platform);
+
+  // Demo/example URLs — synthetic public metadata for development only
+  if (url.includes('.example/') || url.includes('example.com')) {
+    return {
+      ok: true,
+      platform,
+      handle,
+      isPublic: true,
+      bio: 'Public business content — trade & logistics tips',
+      postingFrequency: '4-5 posts per week',
+      publicPosts: [
+        { caption: 'شنو يغيّر أسعار الشحن البحري هالأسبوع؟', type: 'carousel', date: '2026-08-20' },
+        { caption: '٣ أخطاء تكلف التاجر غرامة تأخير — وتقدر تتجنبها', type: 'reel', date: '2026-08-18' },
+        { caption: 'مقارنة: شحن بحري vs جوي للبضاعة الخفيفة', type: 'carousel', date: '2026-08-15' },
+      ],
+    };
+  }
+
+  // YouTube — oEmbed is public, no auth
+  if (platform === 'youtube') {
+    try {
+      const oembed = await fetch(
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (oembed.ok) {
+        const data = await oembed.json();
+        return {
+          ok: true,
+          platform,
+          handle: handle ?? data.author_name,
+          isPublic: true,
+          bio: data.author_name ?? '',
+          postingFrequency: 'unknown — public oEmbed only',
+          publicPosts: [{ caption: data.title ?? '', type: 'video', date: new Date().toISOString().slice(0, 10) }],
+        };
+      }
+    } catch { /* fall through to failure */ }
+  }
+
+  // Instagram / X — attempt fetch; most block without auth → fail clearly
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'CreativeOS-PublicStudy/1.0 (metadata-only)' },
+      signal: AbortSignal.timeout(10000),
+      redirect: 'follow',
+    });
+    const html = await res.text();
+
+    if (/login|log in|private account|consent|challenge_required/i.test(html)) {
+      return {
+        ok: false,
+        platform,
+        handle,
+        isPublic: false,
+        error: 'Profile appears private or login-walled. Public pattern study requires a fully public profile.',
+      };
+    }
+
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const title = titleMatch?.[1]?.trim() ?? '';
+
+    if (!title || /login|instagram/i.test(title) && title.length < 20) {
+      return {
+        ok: false,
+        platform,
+        handle,
+        isPublic: false,
+        error: 'Could not read public metadata. Profile may be private — we do not bypass access controls.',
+      };
+    }
+
+    return {
+      ok: true,
+      platform,
+      handle,
+      isPublic: true,
+      bio: title,
+      postingFrequency: 'unknown',
+      publicPosts: [{ caption: title, type: 'post', date: new Date().toISOString().slice(0, 10) }],
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      platform,
+      handle,
+      isPublic: false,
+      error: `Public fetch failed: ${err instanceof Error ? err.message : String(err)}. Private profiles are not supported.`,
+    };
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     cors(res);
@@ -156,6 +277,17 @@ const server = http.createServer(async (req, res) => {
       installSteps: check.installed ? undefined : INSTALL_STEPS,
       error: check.installed ? undefined : 'copilot CLI not found in PATH',
     });
+  }
+
+  if (req.method === 'POST' && req.url === '/fetch-public-profile') {
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+    const result = await fetchPublicProfileMetadata(body.url ?? '');
+    return json(res, result.ok ? 200 : 422, result);
   }
 
   if (req.method === 'POST' && req.url === '/generate') {
@@ -220,4 +352,5 @@ server.listen(PORT, HOST, () => {
   console.log(`CreativeOS Copilot bridge listening on http://${HOST}:${PORT}`);
   console.log('  GET  /health');
   console.log('  POST /generate');
+  console.log('  POST /fetch-public-profile');
 });
