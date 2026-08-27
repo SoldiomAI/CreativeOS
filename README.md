@@ -81,7 +81,8 @@ Every job persists **stage history** on the task. Failures stay on the failed st
 | --- | --- |
 | **Multi-tenant** | Login-lite tenant switcher — each workspace owns influencers, accounts, tasks (isolated localStorage) |
 | **Multi-account** | Bind Instagram, YouTube, TikTok, etc. per influencer |
-| **Automation pipeline** | investigate → playbook → generate → review → schedule (Copilot CLI) |
+| **Gated production line** | 9 stages — goal + reference required; human review gate; export-only without live connectors |
+| **Account model** | destination, goal, referenceUrl, connectionStatus (disconnected / connected / export-only) |
 | **Growth Playbook** | **قلّد حساب** — public IG/YT URL → hashtag packs, cadence, format mix, 4-week organic plan, **success model** + **next-virality predictions** |
 | **Builder orchestrator** | Copilot CLI routes tools in order: research → playbook → script → voice/visuals → assemble → review → schedule |
 | **Tool registry** | Each tool: CLI/MCP kind, limits, latency hint, pipeline order — seed: Copilot, ffmpeg, ElevenLabs, Blotato, Notion, Canva, Figma, YouTube API |
