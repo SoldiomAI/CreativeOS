@@ -22,6 +22,8 @@ export interface CopilotGenerateResponse {
   text?: string;
   json?: unknown;
   source: 'copilot' | 'fallback';
+  /** Bridge marks degraded fallback output — must be held, never auto-advanced */
+  hold?: boolean;
   error?: string;
   installSteps?: string[];
 }

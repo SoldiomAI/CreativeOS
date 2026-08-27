@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useI18n } from '../../i18n';
-import type { ProductionTask, CarouselResult, VideoProductionResult } from '../../services/influencers/types';
+import type { ProductionTask, CarouselResult, YouTubeResult, VideoProductionResult } from '../../services/influencers/types';
+import { getInfluencer } from '../../services/influencers/registry';
 import { drawSlideThumb, SLIDE_ROLE_LABELS, exportCarouselZip, downloadCaption } from '../../services/production/exportSlides';
 import {
-  approveReview, scheduleProductionTask, publishProductionTask, exportProductionTask,
+  approveReview, scheduleProductionTask, publishProductionTask, exportProductionTask, regenerateTask,
 } from '../../services/production/productionPipeline';
+import { handoffContentBundle, getMediaOsUrl, type HandoffResult } from '../../services/production/mediaOsBridge';
 import InfSlideEditorModal from './InfSlideEditorModal';
 import InfGapProposalCard from './InfGapProposalCard';
 import InfToolRegistryPanel from './InfToolRegistryPanel';
@@ -33,43 +35,80 @@ const isCarousel = (r: ProductionTask['result']): r is CarouselResult =>
 const isVideo = (r: ProductionTask['result']): r is VideoProductionResult =>
   !!r && 'shotList' in r;
 
+// A raw YouTube package (title/script/description/tags) — no shot list, no slides.
+const isYouTube = (r: ProductionTask['result']): r is YouTubeResult =>
+  !!r && 'script' in r && !('shotList' in r) && !('slides' in r);
+
 const InfReviewBoard: React.FC<InfReviewBoardProps> = ({ task, canLivePublish, onRefresh }) => {
   const { t } = useI18n();
   const result = task.result;
   const carousel = isCarousel(result) ? result : undefined;
   const video = isVideo(result) ? result : undefined;
+  const youtube = isYouTube(result) ? result : undefined;
   const [tab, setTab] = useState<DetailTab>('overview');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorIdx, setEditorIdx] = useState(0);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+  const [handoff, setHandoff] = useState<HandoffResult | null>(null);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+
+  // Fallback content is on HOLD: it can be inspected and regenerated, but
+  // never approved, scheduled, published, or exported (review blocker #6).
+  const onHold = task.generatedBy === 'fallback';
 
   const atReview = task.jobStage === 'review' && !task.reviewApproved;
   const atSchedule = !!task.reviewApproved && task.jobStage === 'schedule';
   const atPublish = task.status === 'scheduled' || task.jobStage === 'publish';
 
-  const handleApprove = () => { approveReview(task.id); onRefresh(); };
-  const handleSchedule = () => { scheduleProductionTask(task.id); onRefresh(); };
-  const handlePublish = () => {
-    const { error } = publishProductionTask(task.id);
-    if (error) setPublishError(error);
-    onRefresh();
-  };
-  const handleExport = () => {
-    if (carousel) exportCarouselZip(carousel, task.id.slice(0, 8));
-    exportProductionTask(task.id);
+  const runAction = (fn: () => { error?: string }) => {
+    setActionError(fn().error ?? null);
     onRefresh();
   };
 
-  if (!carousel?.slides?.length && !video?.shotList?.length) {
+  const handleApprove = () => runAction(() => approveReview(task.id));
+  const handleSchedule = () => runAction(() => scheduleProductionTask(task.id));
+  const handlePublish = () => runAction(() => publishProductionTask(task.id));
+  const handleExport = () => runAction(() => {
+    const res = exportProductionTask(task.id);
+    if (!res.error && carousel) exportCarouselZip(carousel, task.id.slice(0, 8));
+    return res;
+  });
+
+  const handleRegenerate = async () => {
+    setRegenerating(true);
+    setActionError(null);
+    const res = await regenerateTask(task.id);
+    setActionError(res.error ?? null);
+    setRegenerating(false);
+    onRefresh();
+  };
+
+  const handleHandoff = async () => {
+    setHandoffBusy(true);
+    setHandoff(null);
+    const persona = getInfluencer(task.influencerId);
+    const res = await handoffContentBundle(task, persona ?? undefined);
+    setHandoff(res);
+    setHandoffBusy(false);
+    onRefresh();
+  };
+
+  if (!carousel && !video && !youtube) {
+    const generating = task.status === 'generating' || task.status === 'queued';
     return (
       <div className="flex flex-col items-center justify-center py-20 text-gray-500">
-        <p>{t('inf.review.empty')}</p>
+        <p>{generating ? t('inf.review.generating') : t('inf.review.empty')}</p>
+        {generating && <div className="mt-3 w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />}
       </div>
     );
   }
 
-  const title = carousel?.title ?? video?.title ?? task.brief;
-  const formatLabel = carousel ? 'Carousel' : video?.isShort ? 'Short / Reel' : 'YouTube';
+  const title = carousel?.title ?? video?.title ?? youtube?.title ?? task.brief;
+  const formatLabel = carousel
+    ? 'Carousel'
+    : (video ?? youtube)?.isShort ? 'Short / Reel' : 'YouTube';
+  const receipt = task.bundleHandoff;
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -85,34 +124,80 @@ const InfReviewBoard: React.FC<InfReviewBoardProps> = ({ task, canLivePublish, o
               {task.jobStage && (
                 <span className="text-xs px-3 py-1 rounded-full border border-orange-800/50 text-orange-400">{task.jobStage}</span>
               )}
+              {onHold && (
+                <span className="text-xs px-3 py-1 rounded-full border border-amber-600 bg-amber-900/40 text-amber-300 font-bold">
+                  {t('inf.hold.badge')}
+                </span>
+              )}
+              {receipt && (
+                <span className={`text-xs px-3 py-1 rounded-full border ${receipt.ready
+                  ? 'border-emerald-700 text-emerald-400'
+                  : 'border-amber-700 text-amber-400'}`}>
+                  Media OS: {receipt.state} · {receipt.itemId.slice(0, 8)}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex flex-col gap-2 w-full sm:w-auto">
             <div className="flex gap-2 flex-wrap">
-              {atReview && (
-                <button onClick={handleApprove} className="px-4 py-2 rounded-full bg-orange-600 text-white text-sm font-bold">
-                  {t('prod.approveReview')}
+              {onHold ? (
+                <button onClick={handleRegenerate} disabled={regenerating}
+                  className="px-4 py-2 rounded-full bg-amber-600 text-white text-sm font-bold disabled:opacity-50">
+                  {regenerating ? t('inf.hold.regenerating') : t('inf.hold.regenerate')}
                 </button>
+              ) : (
+                <>
+                  {atReview && (
+                    <button onClick={handleApprove} className="px-4 py-2 rounded-full bg-orange-600 text-white text-sm font-bold">
+                      {t('prod.approveReview')}
+                    </button>
+                  )}
+                  {atSchedule && (
+                    <button onClick={handleSchedule} className="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-bold">
+                      {t('prod.schedule')}
+                    </button>
+                  )}
+                  {atPublish && canLivePublish && (
+                    <button onClick={handlePublish} className="px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-bold">
+                      {t('prod.publishLive')}
+                    </button>
+                  )}
+                  {(atPublish || atSchedule || task.status === 'published') && (
+                    <button onClick={handleExport} className="px-4 py-2 rounded-full border border-orange-700 text-orange-400 text-sm">
+                      {t('prod.exportZip')}
+                    </button>
+                  )}
+                </>
               )}
-              {atSchedule && (
-                <button onClick={handleSchedule} className="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-bold">
-                  {t('prod.schedule')}
-                </button>
-              )}
-              {atPublish && canLivePublish && (
-                <button onClick={handlePublish} className="px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-bold">
-                  {t('prod.publishLive')}
-                </button>
-              )}
-              {(atPublish || atSchedule || task.status === 'published') && (
-                <button onClick={handleExport} className="px-4 py-2 rounded-full border border-orange-700 text-orange-400 text-sm">
-                  {t('prod.exportZip')}
-                </button>
-              )}
+              <button onClick={handleHandoff} disabled={handoffBusy}
+                className="px-4 py-2 rounded-full border border-purple-700 text-purple-300 text-sm disabled:opacity-50"
+                title={getMediaOsUrl()}>
+                {handoffBusy ? t('inf.bundle.sending') : t('inf.bundle.send')}
+              </button>
             </div>
-            {publishError && <p className="text-red-400 text-xs">{publishError}</p>}
-            {!canLivePublish && atPublish && (
+            {onHold && <p className="text-amber-400 text-xs max-w-xs">{t('inf.hold.hint')}</p>}
+            {actionError && <p className="text-red-400 text-xs max-w-xs">{actionError}</p>}
+            {!canLivePublish && atPublish && !onHold && (
               <p className="text-gray-600 text-[10px]">{t('prod.exportOnlyHint')}</p>
+            )}
+            {handoff && (
+              <div className={`text-xs rounded-xl border px-3 py-2 max-w-xs ${handoff.ok
+                ? (handoff.ready ? 'border-emerald-800 text-emerald-300 bg-emerald-950/40' : 'border-amber-800 text-amber-300 bg-amber-950/40')
+                : 'border-red-800 text-red-300 bg-red-950/40'}`}>
+                {handoff.ok ? (
+                  <>
+                    <p className="font-bold">{t('inf.bundle.sent')} · {handoff.itemId?.slice(0, 8)} · {handoff.state}</p>
+                    {handoff.holdReasons.length > 0 && (
+                      <p className="mt-1">{t('inf.bundle.holds')}: {handoff.holdReasons.join(', ')}</p>
+                    )}
+                    {handoff.warnings.length > 0 && (
+                      <p className="mt-1 text-gray-400">⚠ {handoff.warnings.slice(0, 4).join(', ')}{handoff.warnings.length > 4 ? '…' : ''}</p>
+                    )}
+                  </>
+                ) : (
+                  <p>{t('inf.bundle.error')}: {handoff.error}</p>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -138,6 +223,31 @@ const InfReviewBoard: React.FC<InfReviewBoardProps> = ({ task, canLivePublish, o
               <span className="text-orange-400">{i + 1}. {shot.durationSec}s</span> — {shot.visual}
             </div>
           ))}
+        </div>
+      )}
+
+      {youtube && !video && (
+        <div className="bg-gray-900/50 border border-gray-800 rounded-2xl p-5 space-y-4 text-sm">
+          <div>
+            <p className="text-gray-500 text-xs mb-1">{t('inf.yt.script')}</p>
+            <p className="text-gray-200 whitespace-pre-wrap text-right bg-gray-950 rounded-xl p-4">{youtube.script}</p>
+          </div>
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <p className="text-gray-500 text-xs">{t('inf.yt.description')}</p>
+              <button onClick={() => downloadCaption(youtube.description)} className="text-orange-400 text-xs">
+                {t('inf.exportCaption')}
+              </button>
+            </div>
+            <p className="text-gray-300 whitespace-pre-wrap text-right bg-gray-950 rounded-xl p-4">{youtube.description}</p>
+          </div>
+          {youtube.tags.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {youtube.tags.map((tag) => (
+                <span key={tag} className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-400">#{tag}</span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

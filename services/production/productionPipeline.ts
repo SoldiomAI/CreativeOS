@@ -185,21 +185,35 @@ export const startProductionLine = async (
   }
 };
 
-export const approveReview = (taskId: string): ProductionTask | undefined => {
+const FALLBACK_HOLD_ERROR =
+  'HOLD: fallback content — regenerate with Copilot before it can advance. Fallback output never schedules or publishes.';
+
+const taskOnFallbackHold = (task: ProductionTask | undefined): boolean =>
+  task?.generatedBy === 'fallback';
+
+export interface PipelineActionResult {
+  task?: ProductionTask;
+  error?: string;
+}
+
+export const approveReview = (taskId: string): PipelineActionResult => {
   const task = getTask(taskId);
-  if (!task || task.jobStage !== 'review') return undefined;
+  if (!task || task.jobStage !== 'review') return { error: 'Task is not at review stage' };
+  if (taskOnFallbackHold(task)) return { error: FALLBACK_HOLD_ERROR };
   const history = appendStageHistory(task.stageHistory, 'review', 'completed', 'Approved by operator');
-  return updateTask(taskId, {
+  const updated = updateTask(taskId, {
     reviewApproved: true,
     status: 'review',
     jobStage: 'schedule',
     stageHistory: appendStageHistory(history, 'schedule', 'active', 'Ready to schedule'),
   });
+  return { task: updated };
 };
 
-export const scheduleProductionTask = (taskId: string, scheduledAt?: string): ProductionTask | undefined => {
+export const scheduleProductionTask = (taskId: string, scheduledAt?: string): PipelineActionResult => {
   const task = getTask(taskId);
-  if (!task?.reviewApproved) return undefined;
+  if (!task?.reviewApproved) return { error: 'Task not approved for schedule' };
+  if (taskOnFallbackHold(task)) return { error: FALLBACK_HOLD_ERROR };
   const account = task.accountId ? getAccount(task.accountId) : undefined;
   const when = scheduledAt ?? new Date(Date.now() + 86400000).toISOString();
 
@@ -217,16 +231,18 @@ export const scheduleProductionTask = (taskId: string, scheduledAt?: string): Pr
     canLivePublish(account) ? 'Ready for live publish' : 'Export-only — connector not live'
   );
 
-  return updateTask(taskId, {
+  const updated = updateTask(taskId, {
     status: 'scheduled',
     jobStage: 'publish',
     stageHistory: history,
   });
+  return { task: updated };
 };
 
-export const publishProductionTask = (taskId: string): { task?: ProductionTask; error?: string } => {
+export const publishProductionTask = (taskId: string): PipelineActionResult => {
   const task = getTask(taskId);
   if (!task) return { error: 'Task not found' };
+  if (taskOnFallbackHold(task)) return { error: FALLBACK_HOLD_ERROR };
   const account = task.accountId ? getAccount(task.accountId) : undefined;
 
   if (!canLivePublish(account)) {
@@ -243,16 +259,61 @@ export const publishProductionTask = (taskId: string): { task?: ProductionTask; 
   return { task: updated };
 };
 
-export const exportProductionTask = (taskId: string): ProductionTask | undefined => {
+export const exportProductionTask = (taskId: string): PipelineActionResult => {
   const task = getTask(taskId);
-  if (!task) return undefined;
+  if (!task) return { error: 'Task not found' };
+  if (taskOnFallbackHold(task)) return { error: FALLBACK_HOLD_ERROR };
   const history = appendStageHistory(task.stageHistory, 'publish', 'completed', 'Exported locally');
-  return updateTask(taskId, {
+  const updated = updateTask(taskId, {
     status: 'published',
     jobStage: 'publish',
     publishMode: 'export',
     stageHistory: history,
   });
+  return { task: updated };
+};
+
+/**
+ * The only way out of a fallback HOLD: re-run the orchestrator on the same
+ * task. The hold clears only if the new generation really came from Copilot.
+ */
+export const regenerateTask = async (taskId: string): Promise<PipelineActionResult> => {
+  const task = getTask(taskId);
+  if (!task) return { error: 'Task not found' };
+  const persona = getInfluencer(task.influencerId);
+  if (!persona) return { error: 'Influencer not found' };
+
+  updateTask(taskId, { status: 'generating', jobStage: 'produce' });
+  const orchestrated = await runProductionOrchestrator({
+    persona,
+    brief: task.brief,
+    taskType: task.type,
+    accountId: task.accountId,
+    platform: task.platform,
+  });
+
+  const history = appendStageHistory(
+    task.stageHistory,
+    'produce',
+    'completed',
+    `Regenerated (${orchestrated.source})`
+  );
+  const updated = updateTask(taskId, {
+    result: orchestrated.result,
+    status: 'review',
+    jobStage: 'review',
+    generatedBy: orchestrated.source,
+    error: orchestrated.error,
+    orchestratorLog: orchestrated.orchestratorLog,
+    toolsUsed: orchestrated.toolsUsed,
+    gapProposals: orchestrated.gapProposals,
+    stageHistory: appendStageHistory(history, 'review', 'active', 'Awaiting human approval'),
+    reviewApproved: false,
+  });
+  if (orchestrated.source === 'fallback') {
+    return { task: updated, error: FALLBACK_HOLD_ERROR };
+  }
+  return { task: updated };
 };
 
 export { jobStageLabel as pipelineStageLabel };

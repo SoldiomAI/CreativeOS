@@ -109,7 +109,10 @@ export const deleteTask = (id: string): void => {
 export const tasksByReviewColumn = (
   column: 'all' | 'review' | 'scheduled' | 'published'
 ): ProductionTask[] => {
-  const all = listTasks().filter((t) => t.result);
+  // Never filter on `result` here — queued/generating tasks (no result yet)
+  // and every result shape (carousel, YouTube, video) must stay visible on
+  // the review board. Rendering decides how to display each shape.
+  const all = listTasks();
   switch (column) {
     case 'review':
       return all.filter((t) => t.status === 'review' || t.status === 'queued' || t.status === 'generating');

@@ -249,8 +249,19 @@ export interface ProductionTask {
   toolsUsed?: string[];
   publishMode?: PublishMode;
   reviewApproved?: boolean;
+  /** Last Media OS ContentBundle handoff receipt (ONE BRAIN, TWO SURFACES) */
+  bundleHandoff?: BundleHandoffReceipt;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface BundleHandoffReceipt {
+  itemId: string;
+  state: string;
+  ready: boolean;
+  holdReasons: string[];
+  warnings: string[];
+  at: string;
 }
 
 export interface PipelineJob {

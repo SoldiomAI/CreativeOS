@@ -186,7 +186,12 @@ Requirements:
     slides: normalizeSlides(parsed.slides),
   };
 
-  return { result: applyDialectToCarousel(result), source: 'copilot' };
+  // Honor the bridge's source label — never relabel fallback JSON as copilot.
+  return {
+    result: applyDialectToCarousel(result),
+    source: resp.source === 'copilot' ? 'copilot' : 'fallback',
+    error: resp.error,
+  };
 };
 
 export const generateYouTube = async (
@@ -240,7 +245,8 @@ Set isShort to ${isShort}. Gulf Arabic script. Original content only.`;
       isShort: parsed.isShort ?? isShort,
       tags: parsed.tags ?? fallback.tags,
     },
-    source: 'copilot',
+    source: resp.source === 'copilot' ? 'copilot' : 'fallback',
+    error: resp.error,
   };
 };
 

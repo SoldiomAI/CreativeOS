@@ -100,12 +100,18 @@ function extractJson(text) {
   return null;
 }
 
+const MAX_BODY_BYTES = 64_000;
+const MAX_FIELD_CHARS = 24_000;
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
     req.on('data', (chunk) => {
       data += chunk;
-      if (data.length > 512_000) reject(new Error('Body too large'));
+      if (data.length > MAX_BODY_BYTES) {
+        req.destroy();
+        reject(new Error(`Body too large (max ${MAX_BODY_BYTES} bytes)`));
+      }
     });
     req.on('end', () => {
       try {
@@ -118,14 +124,43 @@ function readBody(req) {
   });
 }
 
-function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+/**
+ * Browser-origin allowlist — this bridge shells out to `copilot`, so any web
+ * page must NOT be able to drive it. Local dev origins by default; extend via
+ * CREATIVEOS_ORIGINS="https://example.com,https://other" (comma-separated).
+ * Requests without an Origin header (curl, same-process tools) are allowed.
+ */
+const DEFAULT_ORIGINS = [
+  'http://127.0.0.1:3000', 'http://localhost:3000',
+  'http://127.0.0.1:5173', 'http://localhost:5173',
+  'http://127.0.0.1:4173', 'http://localhost:4173',
+];
+const ALLOWED_ORIGINS = new Set([
+  ...DEFAULT_ORIGINS,
+  ...(process.env.CREATIVEOS_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+]);
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  return ALLOWED_ORIGINS.has(origin.replace(/\/+$/, ''));
+}
+
+function cors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin.replace(/\/+$/, ''))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
-function json(res, status, body) {
-  cors(res);
+function json(req, res, status, body) {
+  cors(req, res);
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
 }
@@ -270,8 +305,17 @@ async function fetchPublicProfileMetadata(url) {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (!originAllowed(req)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      ok: false,
+      error: 'Origin not allowed — add it to CREATIVEOS_ORIGINS to grant bridge access',
+    }));
+    return;
+  }
+
   if (req.method === 'OPTIONS') {
-    cors(res);
+    cors(req, res);
     res.writeHead(204);
     res.end();
     return;
@@ -279,7 +323,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && req.url === '/health') {
     const check = await checkCopilotInstalled();
-    return json(res, 200, {
+    return json(req, res, 200, {
       ok: check.installed,
       copilotInstalled: check.installed,
       version: check.version,
@@ -289,7 +333,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && req.url === '/config/connectors') {
-    return json(res, 200, {
+    return json(req, res, 200, {
       ok: true,
       youtube: !!(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
       blotato: !!process.env.BLOTATO_API_KEY,
@@ -300,7 +344,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/tools/status') {
     const copilot = await checkCopilotInstalled();
     const ffmpeg = await checkFfmpegInstalled();
-    return json(res, 200, {
+    return json(req, res, 200, {
       ok: true,
       copilot: copilot.installed,
       ffmpeg: ffmpeg.installed,
@@ -313,17 +357,17 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readBody(req);
     } catch (err) {
-      return json(res, 400, { ok: false, error: err.message });
+      return json(req, res, 400, { ok: false, error: err.message });
     }
     const ffmpeg = await checkFfmpegInstalled();
     if (ffmpeg.installed) {
-      return json(res, 200, {
+      return json(req, res, 200, {
         ok: true,
         renderStatus: 'ffmpeg',
         note: `[ffmpeg detected] Would render ${body.shots?.length ?? 0} shots for "${body.title ?? 'video'}". Full concat not wired in v1 — package is production-ready.`,
       });
     }
-    return json(res, 200, {
+    return json(req, res, 200, {
       ok: true,
       renderStatus: 'stub',
       note: '[STUB] Install ffmpeg for local MP4 assembly. Script + shot list saved.',
@@ -335,10 +379,10 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readBody(req);
     } catch (err) {
-      return json(res, 400, { ok: false, error: err.message });
+      return json(req, res, 400, { ok: false, error: err.message });
     }
     const result = await fetchPublicProfileMetadata(body.url ?? '');
-    return json(res, result.ok ? 200 : 422, result);
+    return json(req, res, result.ok ? 200 : 422, result);
   }
 
   if (req.method === 'POST' && req.url === '/generate') {
@@ -346,17 +390,30 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readBody(req);
     } catch (err) {
-      return json(res, 400, { ok: false, error: err.message, source: 'copilot' });
+      return json(req, res, 400, { ok: false, error: err.message, source: 'copilot' });
     }
 
     const { systemPrompt = '', userPrompt = '', jsonSchema = '' } = body;
+    for (const [field, value] of Object.entries({ systemPrompt, userPrompt, jsonSchema })) {
+      if (typeof value !== 'string') {
+        return json(req, res, 400, { ok: false, source: 'copilot', error: `${field} must be a string` });
+      }
+      if (value.length > MAX_FIELD_CHARS) {
+        return json(req, res, 413, {
+          ok: false,
+          source: 'copilot',
+          error: `${field} too large (${value.length} chars, max ${MAX_FIELD_CHARS})`,
+        });
+      }
+    }
     const fullPrompt = `${systemPrompt}\n\n---\n\n${userPrompt}${jsonSchema ? `\n\nJSON schema:\n${jsonSchema}` : ''}\n\nRespond with ONLY valid JSON. No markdown.`;
 
     const check = await checkCopilotInstalled();
     if (!check.installed) {
       const fb = templateFallback(systemPrompt, userPrompt);
-      return json(res, 503, {
+      return json(req, res, 503, {
         ok: false,
+        hold: true,
         source: 'fallback',
         json: fb,
         text: JSON.stringify(fb),
@@ -368,7 +425,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const text = await runCopilot(fullPrompt);
       const parsed = extractJson(text);
-      return json(res, 200, {
+      return json(req, res, 200, {
         ok: true,
         source: 'copilot',
         text,
@@ -378,25 +435,30 @@ const server = http.createServer(async (req, res) => {
       const message = err instanceof Error ? err.message : String(err);
       const isNotFound = message.includes('ENOENT') || message.includes('not found');
       if (isNotFound) {
-        return json(res, 503, {
+        return json(req, res, 503, {
           ok: false,
           source: 'copilot',
           error: message,
           installSteps: INSTALL_STEPS,
         });
       }
+      // Copilot failed at runtime: degraded canned output must NEVER present
+      // as success. ok:false + hold:true — downstream marks the task
+      // generatedBy=fallback and the review board blocks approve/schedule/
+      // publish until regeneration (PR review blockers #1/#6).
       const fb = templateFallback(systemPrompt, userPrompt);
-      return json(res, 200, {
-        ok: true,
+      return json(req, res, 200, {
+        ok: false,
+        hold: true,
         source: 'fallback',
         text: JSON.stringify(fb),
         json: fb,
-        error: `Copilot error — using labeled fallback: ${message}`,
+        error: `Copilot error — labeled fallback returned on HOLD: ${message}`,
       });
     }
   }
 
-  json(res, 404, { ok: false, error: 'Not found' });
+  json(req, res, 404, { ok: false, error: 'Not found' });
 });
 
 server.listen(PORT, HOST, () => {
