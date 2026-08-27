@@ -6,6 +6,102 @@
 
 > **Part of a bigger system:** CreativeOS is the human **Creative Console** of the [Diwaniya AI Content OS](https://github.com/Soldiom/soldiom-instagram-os) — its creative engines (Hook Foundry, concepts, per-platform metadata) were ported into that system's `app/creative/` package as the autonomous Creative Brain, wired to a REHOOK/SCALE learning loop. This PWA remains fully standalone for hands-on creative work.
 
+## AI Influencers (production layer)
+
+CreativeOS includes a first-class **AI influencer production engine** — not a separate app. Each influencer is a persona with voice, dialect rules, platforms, and a task queue. Content generation runs through **GitHub Copilot CLI** (local brain), not cloud API keys.
+
+### Quick start (influencers + Copilot)
+
+```bash
+npm install
+
+# Terminal 1 — Copilot CLI bridge (required for real generation)
+npm run bridge
+
+# Terminal 2 — CreativeOS UI
+npm run dev
+```
+
+Open **Influencers** in the sidebar (RTL Arabic UI, orange accents).
+
+### Copilot CLI setup
+
+1. Install: `npm install -g @github/copilot`
+2. Authenticate: `copilot auth login` (or `export COPILOT_GITHUB_TOKEN=…`)
+3. Start bridge: `npm run bridge` → listens on `http://127.0.0.1:4789`
+4. Verify: `curl http://127.0.0.1:4789/health`
+
+### How generation works
+
+```
+User assigns task → persona system prompt (voice + DO/DON'T + dialect table)
+                  → POST http://127.0.0.1:4789/generate
+                  → copilot -p "…" -s --no-ask-user
+                  → JSON (title, hook, caption, slides)
+                  → banned-word dialect pass (كيف→شلون, etc.)
+                  → Review board → Blotato schedule stub → Export PNGs + caption.txt
+```
+
+If `copilot` is missing, the UI shows install/auth steps. A **labeled local template fallback** is used only as last resort.
+
+### Production runbook (operator flow — today)
+
+**One path:** Influencers → **Production line** (no separate assign / imitate modals).
+
+```bash
+cp .env.example .env.local   # optional — see connector keys below
+npm run bridge               # Terminal 1 — Copilot + connector detection
+npm run dev                  # Terminal 2
+```
+
+1. **Pick tenant** (top bar switcher)
+2. **Production line** → create influencer → **add account** (destination + @handle)
+3. Per account, set **goal** (one sentence) + **public reference URL** (required before run)
+4. **اربط الحساب** — official connectors only; without keys → **export-only** (still runs full line through review)
+5. **شغّل الحساب** — gated stages (no skips):  
+   `connect → brief → investigate → playbook → predict → produce → review → schedule → publish`
+6. **Review board** → **Approve** (human gate) → **Schedule** → **Export ZIP** or **Publish live** (live only if `connected`)
+
+| Env var (bridge `.env.local`) | Effect |
+| --- | --- |
+| *(none)* + Copilot auth | Full line through **export** — production-ready today |
+| `BLOTATO_API_KEY` | Instagram schedule via Blotato (not password scraping) |
+| `YOUTUBE_CLIENT_ID` + `YOUTUBE_CLIENT_SECRET` | Enables YouTube Data API connect screen |
+| `INSTAGRAM_APP_ID` (+ secret) | Meta Graph path; or use Blotato |
+
+**Draft PR note:** Live OAuth upload is **not fully wired** — export-only production (ZIP + caption + Blotato local stub) works end-to-end today. Live publish unlocks when connector env keys are set and account shows **Connected**.
+
+### Gated pipeline stages
+
+Every job persists **stage history** on the task. Failures stay on the failed stage with error. Gap proposals appear after **produce**. Review cannot auto-skip.
+
+### Influencer features
+
+| Feature | Description |
+| --- | --- |
+| **Multi-tenant** | Login-lite tenant switcher — each workspace owns influencers, accounts, tasks (isolated localStorage) |
+| **Multi-account** | Bind Instagram, YouTube, TikTok, etc. per influencer |
+| **Gated production line** | 9 stages — goal + reference required; human review gate; export-only without live connectors |
+| **Account model** | destination, goal, referenceUrl, connectionStatus (disconnected / connected / export-only) |
+| **Growth Playbook** | **قلّد حساب** — public IG/YT URL → hashtag packs, cadence, format mix, 4-week organic plan, **success model** + **next-virality predictions** |
+| **Builder orchestrator** | Copilot CLI routes tools in order: research → playbook → script → voice/visuals → assemble → review → schedule |
+| **Tool registry** | Each tool: CLI/MCP kind, limits, latency hint, pipeline order — seed: Copilot, ffmpeg, ElevenLabs, Blotato, Notion, Canva, Figma, YouTube API |
+| **Capability gaps** | After each run: missing tools with MCP vs CLI recommendation + "أضف للسيستم" connector spec stub |
+| **Video path** | Script + shot list + voiceover + on-screen text + hashtags + thumbnail title; ffmpeg if available else labeled stub |
+| **شغّل الحساب** | Brief from virality prediction → orchestrated generate → gap report → review → schedule |
+| **Public style study** | Public metadata only — stops on private/login-walled profiles; original content, no impersonation by name/face |
+| **Persona registry** | Create/edit influencers — name, bio, vibe, hooks, platforms |
+| **Task queue** | Assign carousel or YouTube tasks; runs in-character via Copilot |
+| **Instagram factory** | 6–7 slide carousels, Gulf dialect caption, slide editor + live preview |
+| **Review board** | الجميع / للمراجعة / مجدول / منشور |
+| **News sources** | Fetch now, add sources, tags |
+| **Trend radar** | Rewrite trends بأسلوبي via Copilot |
+| **Dialect table** | Banned words dictionary (MSA → Gulf) |
+| **Analytics** | مين جاب شنو — followers, saves, shares + decision cards |
+| **Blotato stub** | Schedule to Instagram, Threads, TikTok, X, YouTube Shorts |
+| **Integrations** | Slots for Notion, Canva, Figma, ElevenLabs |
+| **YouTube path** | Script + title + description + Shorts checkbox (stub) |
+
 ## Features
 
 - **✍️ Write** — scripts, hooks, captions, and ad copy with tone & platform presets
@@ -82,6 +178,7 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite dev server |
+| `npm run bridge` | Start Copilot CLI bridge (port 4789) — required for influencer generation |
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run typecheck` | TypeScript type checking |
@@ -93,6 +190,7 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 ├── App.tsx                    # Shell: landing → sidebar + tab routing
 ├── i18n.tsx                   # EN/AR translations + RTL provider
 ├── components/
+│   ├── InfluencersHub.tsx     # AI influencers: personas, tasks, IG factory, review
 │   ├── StudioHub.tsx          # 4-tool studio launcher (Write/Design/Voice/Video)
 │   ├── Studio.tsx             # Video pipeline (concepts → keyframe → Veo → social)
 │   ├── EditorTool.tsx         # Image generation & editing
@@ -102,8 +200,12 @@ Pushes to `main` auto-deploy to **GitHub Pages** via `.github/workflows/deploy.y
 │   ├── PublishSheet.tsx       # Publish modal (Metricool / webhook / share)
 │   └── Settings.tsx           # API keys, connections, aspect ratio, language
 ├── relay/                     # Optional Cloudflare Worker CORS relay for Metricool
+├── server/
+│   └── copilot-bridge.mjs     # Local HTTP bridge → GitHub Copilot CLI
 └── services/
     ├── config.ts              # Key/aspect/language/connections storage + app events
+    ├── influencers/           # Persona registry + task queue + tenant storage
+    ├── production/            # Copilot client, carousel factory, dialect, export
     ├── library.ts             # IndexedDB asset store (idb)
     ├── geminiService.ts       # Facade over the active provider (lazy-loaded)
     ├── connectors/

@@ -11,6 +11,13 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        proxy: {
+          '/api/copilot': {
+            target: 'http://127.0.0.1:4789',
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/api\/copilot/, ''),
+          },
+        },
       },
       plugins: [
         react(),

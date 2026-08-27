@@ -13,6 +13,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
     { id: AppTab.DASHBOARD, label: t('nav.dashboard'), icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
     )},
+    { id: AppTab.INFLUENCERS, label: t('nav.influencers'), icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+    )},
     { id: AppTab.STUDIO, label: t('nav.studio'), icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
     )},
@@ -44,11 +47,13 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
               aria-current={activeTab === item.id ? 'page' : undefined}
               className={`w-full flex items-center justify-center md:justify-start p-3 rounded-lg transition-all duration-200 group ${
                 activeTab === item.id 
-                ? 'bg-blue-600/10 text-blue-400 border border-blue-900/50' 
+                ? item.id === AppTab.INFLUENCERS
+                  ? 'bg-orange-600/10 text-orange-400 border border-orange-900/50'
+                  : 'bg-blue-600/10 text-blue-400 border border-blue-900/50' 
                 : 'text-gray-400 hover:bg-gray-800 hover:text-white'
               }`}
             >
-              <span className={`${activeTab === item.id ? 'text-blue-400' : 'group-hover:text-white'}`}>{item.icon}</span>
+              <span className={`${activeTab === item.id ? (item.id === AppTab.INFLUENCERS ? 'text-orange-400' : 'text-blue-400') : 'group-hover:text-white'}`}>{item.icon}</span>
               <span className="ml-3 rtl:mr-3 rtl:ml-0 font-medium hidden md:block">{item.label}</span>
             </button>
           ))}

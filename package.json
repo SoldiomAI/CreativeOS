@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "bridge": "node server/copilot-bridge.mjs",
+    "dev:full": "node server/copilot-bridge.mjs & vite",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
